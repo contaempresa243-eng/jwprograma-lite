@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JW Programa Lite</title>
+    <link rel="stylesheet" href="style.css">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <link rel="manifest" href="manifest.json">
+</head>
+<body class=" no-inicio">
+    <header>
+        <div class="header-content">
+            <div class="header-left">
+                <!-- Botão de Voltar (Seta <) -->
+                <button id="back-btn" onclick="goBack()" title="Voltar" style="display: none;">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <!-- Logotipo com JW no quadrado -->
+                <div class="logo-container">
+                    <span class="logo-text logo-grande">JW Programa</span>
+                </div>
+            </div>
+            
+            <div class="header-right-actions">
+                <button id="atualizar-btn" onclick="atualizarApp()" title="Atualizar app" aria-label="Atualizar app">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                </button>
+                <button id="estudantes-btn" onclick="abrirEstudantes()" title="Estudantes" aria-label="Estudantes">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+                </button>
+                <button id="menu-btn" onclick="toggleMenu()" title="Menu">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+                </button>
+            </div>
+        </div>
+        <!-- Menu Desdobrável -->
+        <div id="dropdown-menu" class="dropdown-menu">
+            <a href="#" onclick="switchTab('inicio')">Início</a>
+            <a href="#" onclick="openSection('lembretes')">Agenda</a>
+            <a href="#" onclick="openSection('temas')">Temas</a>
+            <a href="#" onclick="openSection('configuracao')">Configuração</a>
+            <a href="#" onclick="openSection('termos')">Termo de uso</a>
+            <a href="#" onclick="openSection('privacidade')">Política de privacidade</a>
+        </div>
+    </header>
+    <div id="pub-aviso" class="pub-aviso" style="display:none" onclick="atualizarApp()" role="button">
+        <span>🔔 Há novidades do programa. Toque aqui ou em 🔄 para receber.</span>
+    </div>
+
+    <div id="inicio-fundo" aria-hidden="true"></div>
+    <main id="app-container">
+        <!-- Secção: Início -->
+        <section id="inicio" class="tab-content active">
+            <!-- 2. Resumo da Semana (Dinâmico) -->
+            <div class="card event-summary-card">
+                <h3>Resumo da Semana</h3>
+                <div id="dynamic-agenda-container">
+                    <!-- Os eventos dinâmicos serão injetados aqui -->
+                </div>
+            </div>
+
+            <!-- 3. Grelha 2x2 de Cartões -->
+            <div class="dashboard-grid">
+                <div class="dash-card" onclick="switchTab('reunioes')">
+                    <div class="dash-icon">👥</div>
+                    <span>Reuniões</span>
+                </div>
+                <div class="dash-card" onclick="switchTab('pregacao')">
+                    <div class="dash-icon">🗺️</div>
+                    <span>Pregação</span>
+                </div>
+                <div class="dash-card dash-wide" onclick="openSection('relatorio')">
+                    <div class="dash-icon">📄</div>
+                    <span>Relatório de campo</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Secção: Reunião -->
+        <section id="reunioes" class="tab-content">
+            <div id="reunioes-main-view">
+                <div class="reun-abas">
+                    <button type="button" id="reun-aba-lista" class="ativa" onclick="reunAba('lista')">Reuniões</button>
+                    <button type="button" id="reun-aba-iniciar" onclick="reunAba('iniciar')">Iniciar reunião</button>
+                </div>
+                <div id="reun-painel-iniciar" style="display:none">
+                    <div class="ini-tipos" id="ini-tipos">
+                        <button type="button" id="ini-tipo-meio" onclick="iniTipo('meio')">Meio de semana</button>
+                        <button type="button" id="ini-tipo-fim" onclick="iniTipo('fim')">Fim de semana</button>
+                    </div>
+                    <p id="ini-info" class="ini-info">-</p>
+                    <div class="ini-centro">
+                        <button type="button" id="ini-circulo" class="ini-circulo" onclick="iniToque()">
+                            <span id="ini-texto">Iniciar reunião</span>
+                            <small id="ini-sub"></small>
+                        </button>
+                    </div>
+                    <button type="button" id="ini-continuar" class="btn-mini ini-continuar" style="display:none" onclick="iniContinuar()">⏱️ Continuar (excedeu o tempo)</button>
+                    <div class="ini-tempos">
+                        <div class="ini-box"><strong>Início</strong><span id="ini-t-inicio">--:--:--</span></div>
+                        <div class="ini-box"><strong>Fim</strong><span id="ini-t-fim">--:--:--</span></div>
+                    </div>
+                    <p id="ini-resultado" class="ini-resultado"></p>
+                    <label class="ini-dur">Duração da reunião (min): <input type="number" id="ini-dur" min="10" max="300" value="105" onchange="iniDuracao()"></label>
+                </div>
+                <div id="reun-painel-lista">
+                <h2>Programas das Reuniões</h2>
+                <div class="sem-nav">
+                    <button type="button" onclick="reunMudarMes(-1)" aria-label="Mês anterior">◄</button>
+                    <span id="reun-mes-titulo">-</span>
+                    <button type="button" onclick="reunMudarMes(1)" aria-label="Mês seguinte">►</button>
+                </div>
+                <div id="reun-semanas" class="sem-chips"></div>
+                <p id="reun-sem-nome" class="sem-nome">-</p>
+                <div class="sem-acoes">
+                    <button type="button" class="btn-mini" onclick="reunIrHoje()">📅 Esta semana</button>
+                </div>
+                <div id="reun-sel-bar" class="sel-bar" style="display:none">
+                    <button type="button" class="sel-cancel" onclick="reunSelSair()" aria-label="Cancelar seleção">✕</button>
+                    <span id="reun-sel-count">0 selecionada(s)</span>
+                    <button type="button" class="sel-apagar" onclick="reunSelApagar()">🗑️ Apagar</button>
+                </div>
+                <div class="meeting-list">
+                    <div class="card clickable-card reun-card" id="card-reun-meio" data-reun="meio">
+                        <input type="checkbox" class="sel-check" tabindex="-1" aria-label="Selecionar">
+                        <h3>Reunião do meio de semana</h3>
+                    </div>
+                    <div class="card clickable-card reun-card" id="card-reun-fim" data-reun="fim">
+                        <input type="checkbox" class="sel-check" tabindex="-1" aria-label="Selecionar">
+                        <h3>Reunião do fim de semana</h3>
+                    </div>
+                </div>
+                </div>
+            </div>
+
+            <!-- Detalhe: Meio de Semana -->
+            <div id="detalhe-meio-view" class="sub-view" style="display: none;">
+                <h2>Reunião do Meio de Semana</h2>
+                <p class="sem-info"></p>
+                <div class="card">
+                    <p><strong>Dia e hora da reunião:</strong> <span id="det-dia-hora-meio">-</span></p>
+                    <p><strong>Presidente:</strong> <span id="det-pres-meio">-</span></p>
+                    <p><strong>Oração inicial:</strong> <span id="det-oracao-ini-meio">-</span></p>
+                    
+                    <div class="section-box section-tesouros">
+                        <h4>💎 Tesouros da Palavra de Deus</h4>
+                        <p><strong>Discurso:</strong> <span id="det-t-disc">-</span></p>
+                        <p><strong>Pérola Espiritual:</strong> <span id="det-t-perola">-</span></p>
+                        <p><strong>Leitura Bíblica:</strong> <span id="det-t-leit">-</span></p>
+                    </div>
+
+                    <div class="section-box section-empenhese">
+                        <h4>👥 Faça Mais na Pregação</h4>
+                        <p><strong id="det-emp-1-rot">Parte 1:</strong> <span id="det-emp-1">-</span></p>
+                        <p><strong id="det-emp-2-rot">Parte 2:</strong> <span id="det-emp-2">-</span></p>
+                        <p><strong id="det-emp-3-rot">Parte 3:</strong> <span id="det-emp-3">-</span></p>
+                        <p><strong id="det-emp-4-rot">Parte 4:</strong> <span id="det-emp-4">-</span></p>
+                        <p><strong id="det-emp-5-rot">Parte 5:</strong> <span id="det-emp-5">-</span></p>
+                    </div>
+
+                    <div class="section-box section-viver">
+                        <h4>📖 Viver como Cristão</h4>
+                        <p><strong id="det-viv-1-rot">Parte 1:</strong> <span id="det-viv-1">-</span></p>
+                        <p><strong id="det-viv-2-rot">Parte 2:</strong> <span id="det-viv-2">-</span></p>
+                        <p><strong id="det-viv-3-rot">Parte 3:</strong> <span id="det-viv-3">-</span></p>
+                    </div>
+
+                    <div class="estudo-box" style="margin-top: 12px; padding: 10px; border-radius: 6px;">
+                        <h4>📚 Estudo Bíblico de Congregação</h4>
+                        <p><strong>Dirigente:</strong> <span id="det-est-dir">-</span></p>
+                        <p><strong>Leitor:</strong> <span id="det-est-leit">-</span></p>
+                    </div>
+
+                    <p style="margin-top: 12px;"><strong>Oração final:</strong> <span id="det-oracao-fim-meio">-</span></p>
+                </div>
+                <div class="fab-container">
+                </div>
+            </div>
+
+            <!-- Detalhe: Fim de Semana -->
+            <div id="detalhe-fim-view" class="sub-view" style="display: none;">
+                <h2>Reunião de Fim de Semana</h2>
+                <p class="sem-info"></p>
+                <div class="card">
+                    <p><strong>Dia e hora da reunião:</strong> <span id="det-dia-hora-fim">-</span></p>
+                    <p><strong>Presidente:</strong> <span id="det-pres-fim">-</span></p>
+                    <p><strong>Oração inicial:</strong> <span id="det-oracao-ini-fim">-</span></p>
+
+                    <div class="section-box section-discurso">
+                        <h4>🎤 Discurso Público</h4>
+                        <p><strong>Orador:</strong> <span id="det-f-orador">-</span></p>
+                        <p><strong>Tema:</strong> <span id="det-f-tema">-</span></p>
+                    </div>
+
+                    <div class="section-box section-sentinela">
+                        <h4>📚 Estudo de A Sentinela</h4>
+                        <p><strong>Dirigente:</strong> <span id="det-sent-dir">-</span></p>
+                        <p><strong>Leitor:</strong> <span id="det-sent-leit">-</span></p>
+                    </div>
+
+                    <p style="margin-top: 12px;"><strong>Oração final:</strong> <span id="det-oracao-fim-fim">-</span></p>
+                </div>
+                <div class="fab-container">
+                </div>
+            </div>
+
+            <!-- Edição: Meio de Semana -->
+            <div id="edit-meio-view" class="sub-view" style="display: none;">
+                <h2>Editar Reunião do Meio de Semana</h2>
+                <p class="sem-info"></p>
+                <div class="card">
+                    <label>Dia e hora da reunião:</label>
+                    <div class="dia-hora-row">
+                        <select id="edit-dia-meio">
+                            <option value="">Dia da semana</option>
+                            <option value="Segunda-feira">Segunda-feira</option>
+                            <option value="Terça-feira">Terça-feira</option>
+                            <option value="Quarta-feira">Quarta-feira</option>
+                            <option value="Quinta-feira">Quinta-feira</option>
+                            <option value="Sexta-feira">Sexta-feira</option>
+                            <option value="Sábado">Sábado</option>
+                            <option value="Domingo">Domingo</option>
+                        </select>
+                        <input type="time" id="edit-hora-meio">
+                    </div>
+
+                    <label>Presidente:</label>
+                    <input type="text" id="edit-presidente-meio" placeholder="Nome do presidente...">
+
+                    <label>Oração inicial:</label>
+                    <input type="text" id="edit-oracao-ini-meio" placeholder="Quem fará a oração...">
+
+                    <h4 style="margin-top:12px;">- Tesouros da Palavra de Deus -</h4>
+                    <label>Discurso:</label>
+                    <input type="text" id="edit-t-disc" placeholder="Tema / Irmão...">
+                    <label>Pérola Espiritual:</label>
+                    <input type="text" id="edit-t-perola" placeholder="Tema / Irmão...">
+                    <label>Leitura Bíblica:</label>
+                    <input type="text" id="edit-t-leit" placeholder="Leitura / Irmão...">
+
+                    <h4 style="margin-top:12px;">- Faça Mais na Pregação -</h4>
+                    <input type="text" class="rot-input" id="edit-emp-1-rot" maxlength="60" placeholder="Parte 1" aria-label="Título da parte 1 (editável)">
+                    <input type="text" id="edit-emp-1" placeholder="Detalhes parte 1...">
+                    <input type="text" class="rot-input" id="edit-emp-2-rot" maxlength="60" placeholder="Parte 2" aria-label="Título da parte 2 (editável)">
+                    <input type="text" id="edit-emp-2" placeholder="Detalhes parte 2...">
+                    <input type="text" class="rot-input" id="edit-emp-3-rot" maxlength="60" placeholder="Parte 3" aria-label="Título da parte 3 (editável)">
+                    <input type="text" id="edit-emp-3" placeholder="Detalhes parte 3...">
+                    <input type="text" class="rot-input" id="edit-emp-4-rot" maxlength="60" placeholder="Parte 4" aria-label="Título da parte 4 (editável)">
+                    <input type="text" id="edit-emp-4" placeholder="Detalhes parte 4...">
+                    <input type="text" class="rot-input" id="edit-emp-5-rot" maxlength="60" placeholder="Parte 5" aria-label="Título da parte 5 (editável)">
+                    <input type="text" id="edit-emp-5" placeholder="Detalhes parte 5...">
+
+                    <h4 style="margin-top:12px;">- Viver como Cristão -</h4>
+                    <input type="text" class="rot-input" id="edit-viv-1-rot" maxlength="60" placeholder="Parte 1" aria-label="Título da parte 1 (editável)">
+                    <input type="text" id="edit-viv-1" placeholder="Detalhes parte 1...">
+                    <input type="text" class="rot-input" id="edit-viv-2-rot" maxlength="60" placeholder="Parte 2" aria-label="Título da parte 2 (editável)">
+                    <input type="text" id="edit-viv-2" placeholder="Detalhes parte 2...">
+                    <input type="text" class="rot-input" id="edit-viv-3-rot" maxlength="60" placeholder="Parte 3" aria-label="Título da parte 3 (editável)">
+                    <input type="text" id="edit-viv-3" placeholder="Detalhes parte 3...">
+
+                    <h4 style="margin-top:12px; color:#1e3a8a;">- Estudo de Congregação -</h4>
+                    <label>Dirigente:</label>
+                    <input type="text" id="edit-est-dir" placeholder="Dirigente...">
+                    <label>Leitor:</label>
+                    <input type="text" id="edit-est-leit" placeholder="Leitor...">
+
+                    <label style="margin-top:10px;">Oração final:</label>
+                    <input type="text" id="edit-oracao-fim-meio" placeholder="Quem fará a oração...">
+
+                    <label class="desig-card" style="margin-top:14px;">
+                        <input type="checkbox" id="aplicar-dh-meio">
+                        <div><strong>Aplicar este dia e hora a todas as semanas do mês</strong></div>
+                    </label>
+                    <button type="button" onclick="saveMeeting('meio')" style="margin-top:15px;">Salvar Alterações</button>
+                </div>
+            </div>
+
+            <!-- Edição: Fim de Semana -->
+            <div id="edit-fim-view" class="sub-view" style="display: none;">
+                <h2>Editar Reunião de Fim de Semana</h2>
+                <p class="sem-info"></p>
+                <div class="card">
+                    <label>Dia e hora da reunião:</label>
+                    <div class="dia-hora-row">
+                        <select id="edit-dia-fim">
+                            <option value="">Dia da semana</option>
+                            <option value="Segunda-feira">Segunda-feira</option>
+                            <option value="Terça-feira">Terça-feira</option>
+                            <option value="Quarta-feira">Quarta-feira</option>
+                            <option value="Quinta-feira">Quinta-feira</option>
+                            <option value="Sexta-feira">Sexta-feira</option>
+                            <option value="Sábado">Sábado</option>
+                            <option value="Domingo">Domingo</option>
+                        </select>
+                        <input type="time" id="edit-hora-fim">
+                    </div>
+
+                    <label>Presidente:</label>
+                    <input type="text" id="edit-presidente-fim" placeholder="Nome do presidente...">
+
+                    <label>Oração inicial:</label>
+                    <input type="text" id="edit-oracao-ini-fim" placeholder="Quem fará a oração...">
+
+                    <h4 style="margin-top:12px; color:#166534;">- Discurso Público -</h4>
+                    <label>Orador:</label>
+                    <input type="text" id="edit-f-orador" placeholder="Orador / Congregação...">
+                    <label>Tema:</label>
+                    <input type="text" id="edit-f-tema" placeholder="Tema do discurso...">
+
+                    <h4 style="margin-top:12px; color:#991b1b;">- Estudo de A Sentinela -</h4>
+                    <label>Dirigente:</label>
+                    <input type="text" id="edit-sent-dir" placeholder="Dirigente...">
+                    <label>Leitor:</label>
+                    <input type="text" id="edit-sent-leit" placeholder="Leitor...">
+
+                    <label style="margin-top:10px;">Oração final:</label>
+                    <input type="text" id="edit-oracao-fim-fim" placeholder="Quem fará a oração...">
+
+                    <label class="desig-card" style="margin-top:14px;">
+                        <input type="checkbox" id="aplicar-dh-fim">
+                        <div><strong>Aplicar este dia e hora a todas as semanas do mês</strong></div>
+                    </label>
+                    <button type="button" onclick="saveMeeting('fim')" style="margin-top:15px;">Salvar Alterações</button>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Secção: Pregação -->
+        <section id="pregacao" class="tab-content">
+            <!-- Ecrã "Meu Programa" (resultado guardado) -->
+            <div id="pregacao-lista-view">
+                <h2>Meu Programa</h2>
+                <div id="meu-programa-resultado"></div>
+
+                <!-- Lápis: editar (só com programa guardado), centro inferior do ecrã -->
+                <button type="button" id="pregacao-lapis" class="pregacao-lapis" style="display:none" onclick="openPregacaoEditor()" aria-label="Editar programa" title="Editar programa">✏️</button>
+
+                <!-- Botão flutuante "+" -->
+                <div class="fab-container" id="pregacao-fab-box">
+                    <button id="pregacao-fab-btn" type="button" onclick="openPregacaoEditor()" aria-label="Criar programa de pregação">+</button>
+                </div>
+            </div>
+
+            <!-- Editor: calendário + designação + resumo -->
+            <div id="pregacao-editor-view" style="display: none;">
+                <h2 id="editor-titulo">Criar programa</h2>
+
+                <!-- Designações -->
+                <h4 class="sec-label">Designação</h4>
+                <div class="designacao-list">
+                    <label class="desig-card">
+                        <input type="checkbox" name="designacao-chk" value="Publicador" onclick="handleDesignationCheck('Publicador', this)">
+                        <div>
+                            <strong>Publicador</strong><br>
+                            <span>Sem meta de horas</span>
+                            <div class="desig-acoes">
+                                <button type="button" class="desig-lapis" onclick="calAbrir()" aria-label="Editar dias de pregação" title="Editar dias de pregação">✏️</button>
+                                <button type="button" class="desig-salvar" onclick="savePrograma()" aria-label="Salvar programa" title="Salvar programa">💾</button>
+                            </div>
+                        </div>
+                    </label>
+
+                    <label class="desig-card">
+                        <input type="checkbox" name="designacao-chk" value="Regular" onclick="handleDesignationCheck('Regular', this)">
+                        <div>
+                            <strong>Pioneiro Regular</strong><br>
+                            <span>Meta: 50 h/mês</span>
+                            <div class="desig-acoes">
+                                <button type="button" class="desig-lapis" onclick="calAbrir()" aria-label="Editar dias de pregação" title="Editar dias de pregação">✏️</button>
+                                <button type="button" class="desig-salvar" onclick="savePrograma()" aria-label="Salvar programa" title="Salvar programa">💾</button>
+                            </div>
+                        </div>
+                    </label>
+
+                    <label class="desig-card">
+                        <input type="checkbox" name="designacao-chk" value="Auxiliar" onclick="handleDesignationCheck('Auxiliar', this)">
+                        <div>
+                            <strong>Pioneiro Auxiliar</strong><br>
+                            <span>Meta: 30 h/mês (15 h em semana de visita do SC)</span>
+                            <div class="desig-acoes">
+                                <button type="button" class="desig-lapis" onclick="calAbrir()" aria-label="Editar dias de pregação" title="Editar dias de pregação">✏️</button>
+                                <button type="button" class="desig-salvar" onclick="savePrograma()" aria-label="Salvar programa" title="Salvar programa">💾</button>
+                            </div>
+                        </div>
+                    </label>
+
+                    <label class="desig-card">
+                        <input type="checkbox" name="designacao-chk" value="Especial" onclick="handleDesignationCheck('Especial', this)">
+                        <div>
+                            <strong>Pioneiro Especial</strong><br>
+                            <span>Meta: 80 h/mês</span>
+                            <div class="desig-acoes">
+                                <button type="button" class="desig-lapis" onclick="calAbrir()" aria-label="Editar dias de pregação" title="Editar dias de pregação">✏️</button>
+                                <button type="button" class="desig-salvar" onclick="savePrograma()" aria-label="Salvar programa" title="Salvar programa">💾</button>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- Calendário mensal (só aparece depois de escolher uma designação) -->
+                <div class="card" id="cal-card" style="display:none">
+                    <div class="cal-head">
+                        <button type="button" class="cal-nav" onclick="mudarMes(-1)" aria-label="Mês anterior">◄</button>
+                        <div id="cal-titulo" class="cal-titulo">-</div>
+                        <button type="button" class="cal-nav" onclick="mudarMes(1)" aria-label="Mês seguinte">►</button>
+                    </div>
+                    <div id="cal-semana" class="cal-grid"></div>
+                    <div id="cal-dias" class="cal-grid"></div>
+                    <p class="cal-hint">Toque em Seg, Ter… para marcar esse dia em todas as semanas. Toque numa data para marcar ou desmarcar só esse dia.</p>
+                    <button type="button" onclick="calConcluir()">✔ Concluir dias</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Secção: Relatório -->
+        <section id="relatorio" class="tab-content">
+            <!-- Ecrã "Meu Relatório" -->
+            <div id="rel-lista-view">
+                <h2>Meu Relatório</h2>
+
+                <!-- Cronómetro da pregação -->
+                
+
+                <!-- Separadores -->
+                <div class="rel-abas">
+                    <button type="button" id="rel-aba-ativ" class="rel-aba ativa" onclick="setRelAba('ativ')">Atividade de campo</button>
+                    <button type="button" id="rel-aba-rel" class="rel-aba" onclick="setRelAba('rel')">Relatório de campo</button>
+                </div>
+                <div id="ativ-resultado"></div>
+                <div id="rel-resultado" style="display: none;"></div>
+
+                <!-- Botão flutuante "+" -->
+                <div class="fab-container">
+                    <button id="rel-fab-btn" type="button" onclick="openRelAdd()" aria-label="Adicionar">+</button>
+                </div>
+            </div>
+
+            <!-- Formulário do relatório -->
+            <div id="rel-form-view" style="display: none;">
+                <h2>Relatório de Campo</h2>
+                <div class="card">
+                    <label>Nome:</label>
+                    <input type="text" id="rel-nome" placeholder="Nome">
+                    <label>Mês:</label>
+                    <input type="month" id="rel-mes" onchange="relAutoPreencher()">
+                    <p id="rel-auto-hint" class="cal-hint"></p>
+                </div>
+
+                <h4 class="sec-label">Publicador</h4>
+                <div class="card">
+                    <label class="desig-card">
+                        <input type="checkbox" id="rel-participou" onclick="relParticipou()">
+                        <div><strong>Participou em atividade de campo</strong></div>
+                    </label>
+                    <label>Estudo dirigido:</label>
+                    <input type="number" id="rel-estudos-pub" min="0" inputmode="numeric" placeholder="Nº de estudos">
+                </div>
+
+                <h4 class="sec-label">Relatório de campo se for Pioneiro</h4>
+                <div class="card">
+                    <label>Designação:</label>
+                    <div class="designacao-list">
+                        <label class="desig-card">
+                            <input type="checkbox" id="rel-desig-Regular" onclick="relDesig('Regular')">
+                            <div><strong>Pioneiro Regular</strong></div>
+                        </label>
+                        <label class="desig-card">
+                            <input type="checkbox" id="rel-desig-Especial" onclick="relDesig('Especial')">
+                            <div><strong>Pioneiro Especial</strong></div>
+                        </label>
+                        <label class="desig-card">
+                            <input type="checkbox" id="rel-desig-Auxiliar" onclick="relDesig('Auxiliar')">
+                            <div><strong>Pioneiro Auxiliar</strong></div>
+                        </label>
+                    </div>
+                    <label>Hora:</label>
+                    <div class="hm-row">
+                        <div><input type="number" id="rel-horas" min="0" inputmode="numeric" placeholder="0"><span>horas</span></div>
+                        <div><input type="number" id="rel-minutos" min="0" max="59" inputmode="numeric" placeholder="0"><span>minutos</span></div>
+                    </div>
+                    <label>Estudo dirigido:</label>
+                    <input type="number" id="rel-estudos-pio" min="0" inputmode="numeric" placeholder="Nº de estudos">
+                    <label>Nota:</label>
+                    <textarea id="rel-nota" placeholder="Nota..."></textarea>
+                </div>
+
+                <button type="button" onclick="saveRelForm()" style="margin-bottom: 15px;">Salvar Relatório</button>
+            </div>
+
+            <!-- Formulário da atividade de campo (um dia) -->
+            <div id="ativ-form-view" style="display: none;">
+                <h2 id="ativ-form-titulo">Atividade de campo</h2>
+                <div class="card">
+                    <label>Data:</label>
+                    <input type="date" id="ativ-data">
+                    <label>Hora:</label>
+                    <div class="hm-row">
+                        <div><input type="number" id="ativ-horas" min="0" inputmode="numeric" placeholder="0"><span>horas</span></div>
+                        <div><input type="number" id="ativ-minutos" min="0" max="59" inputmode="numeric" placeholder="0"><span>minutos</span></div>
+                    </div>
+                    <label>Estudo dirigido (pessoas que estudaram neste dia):</label>
+                    <input type="number" id="ativ-estudos" min="0" inputmode="numeric" placeholder="Nº de pessoas">
+                    <p id="ativ-form-hint" class="cal-hint">Se já registou este dia, os valores são somados.</p>
+                </div>
+                <button type="button" onclick="saveAtivForm()" style="margin-bottom: 15px;">Salvar</button>
+            </div>
+
+            <!-- Mini modal do botão "+" -->
+            <div id="rel-add-modal" class="modal" style="display: none;" onclick="closeRelModais()">
+                <div class="mini-modal" onclick="event.stopPropagation()">
+                    <button type="button" class="mini-opcao" onclick="openAtivForm()">📋 Atividade de campo</button>
+                    <button type="button" class="mini-opcao" onclick="openRelForm()">📄 Relatório de campo</button>
+                </div>
+            </div>
+
+            <!-- Mini modal das atividades (três pontos) -->
+            <div id="ativ-menu-modal" class="modal" style="display: none;" onclick="closeRelModais()">
+                <div class="mini-modal" onclick="event.stopPropagation()">
+                    <button type="button" class="mini-opcao" onclick="editAtividade()">✏️ Editar</button>
+                    <button type="button" class="mini-opcao mini-perigo" onclick="deleteAtividade()">🗑️ Eliminar</button>
+                </div>
+            </div>
+
+            <!-- Mini modal do menu de três pontos -->
+            <div id="rel-menu-modal" class="modal" style="display: none;" onclick="closeRelModais()">
+                <div class="mini-modal" onclick="event.stopPropagation()">
+                    <button type="button" class="mini-opcao" onclick="shareRelatorio()">📤 Partilhar</button>
+                    <button type="button" class="mini-opcao mini-perigo" onclick="deleteRelatorio()">🗑️ Eliminar</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Secção: Configuração -->
+        <section id="configuracao" class="tab-content">
+            <h2>Configuração</h2>
+
+            <h4 class="sec-label">Perfil</h4>
+            <div class="card">
+                <label>Nome do publicador:</label>
+                <input type="text" id="cfg-nome" placeholder="O seu nome">
+                <button type="button" onclick="saveConfiguracao()">Salvar nome</button>
+                <p class="cal-hint">Usado para preencher o nome no Relatório de campo.</p>
+                <p id="cfg-designacao" class="cfg-linha"></p>
+                <p id="cfg-meta" class="cfg-linha"></p>
+                <p class="cal-hint">A designação define-se no ecrã Pregação.</p>
+            </div>
+
+            <h4 class="sec-label">Cópia de segurança</h4>
+            <div class="card">
+                <p class="cal-hint" style="margin-top: 0;">Os dados ficam só neste dispositivo. Envie uma cópia para fora do telemóvel (Google Drive, WhatsApp, email) para não os perder.</p>
+                <p id="cfg-ultima-copia" class="cfg-linha"></p>
+                <button type="button" onclick="partilharCopia()">📤 Partilhar cópia (Drive, WhatsApp…)</button>
+                <button type="button" class="btn-secundario-cfg" onclick="exportarDados()">💾 Guardar ficheiro no telemóvel</button>
+                <button type="button" class="btn-secundario-cfg" onclick="byId('cfg-ficheiro').click()">📥 Restaurar dados</button>
+                <input type="file" id="cfg-ficheiro" accept=".json,.txt,application/json,text/plain" style="display: none;" onchange="importarDados(this)">
+                <button type="button" class="btn-danger" onclick="apagarTudo()">🗑️ Apagar todos os dados</button>
+                <label class="desig-card" style="margin-top: 12px;">
+                    <input type="checkbox" id="cfg-i-copia" onchange="cfgMudou()">
+                    <div><strong>Lembrar-me de fazer a cópia</strong><br><span>Aviso no Início quando passar 1 semana sem cópia</span></div>
+                </label>
+            </div>
+
+            <h4 class="sec-label">Proteção do armazenamento</h4>
+            <div class="card">
+                <p id="cfg-protegido" class="cfg-linha">A verificar…</p>
+                <p id="cfg-instalada" class="cfg-linha"></p>
+                <button type="button" id="cfg-pedir-protecao" class="btn-secundario-cfg" onclick="pedirProtecao()" style="display: none;">🛡️ Pedir proteção ao Chrome</button>
+                <p class="cal-hint">Com a proteção, o Chrome não apaga os dados sozinho quando o telemóvel fica com pouco espaço. Não protege se limpar "Cookies e dados do site" — para isso, use a cópia de segurança.</p>
+            </div>
+
+            <h4 class="sec-label">Relatório</h4>
+            <div class="card">
+                <label class="desig-card">
+                    <input type="checkbox" id="cfg-i-aviso" onchange="cfgMudou()">
+                    <div><strong>Avisar para entregar o relatório</strong><br><span>Aparece no Início de 25 a 5, enquanto o relatório do mês não estiver guardado</span></div>
+                </label>
+            </div>
+
+            <h4 class="sec-label">Aparência</h4>
+            <div class="card">
+                <label>Tamanho do texto:</label>
+                <select id="cfg-texto" onchange="cfgMudou()">
+                    <option value="normal">Normal</option>
+                    <option value="grande">Grande</option>
+                    <option value="muito">Muito grande</option>
+                </select>
+                <label>Tema:</label>
+                <select id="cfg-tema" onchange="cfgMudou()">
+                    <option value="claro">Claro</option>
+                    <option value="escuro">Escuro</option>
+                    <option value="auto">Automático (como o telemóvel)</option>
+                </select>
+                <label class="desig-card">
+                    <input type="checkbox" id="cfg-telacheia" onchange="cfgMudou()">
+                    <div><strong>Modo tela cheia</strong><br><span>Abre o app em tela cheia (começa no primeiro toque ao abrir)</span></div>
+                </label>
+                <label class="desig-card">
+                    <input type="checkbox" id="cfg-fundofoto" onchange="cfgMudou()">
+                    <div><strong>Imagem de fundo no início</strong><br><span>Mostra a imagem da semana como fundo do ecrã inicial</span></div>
+                </label>
+                <p class="cfg-linha" id="cfg-foto-semana" style="margin:10px 0 6px"></p>
+                <div class="sem-acoes">
+                    <button type="button" class="btn-mini" onclick="fotoSemanaEscolher()">🖼️ Imagem de fundo</button>
+                    <button type="button" class="btn-mini" id="foto-ajustar-btn" style="display:none" onclick="fotoSemanaAjustar()">🔍 Ajustar zoom</button>
+                    <button type="button" class="btn-mini" id="foto-remover-btn" style="display:none" onclick="fotoSemanaRemover()">🗑️ Remover fundo</button>
+                    <input type="file" id="foto-semana-input" accept="image/*" style="display:none">
+                </div>
+            </div>
+
+            <h4 class="sec-label">Sobre</h4>
+            <div class="card">
+                <p class="cfg-linha"><strong>JW Programa Lite</strong> · versão <span id="cfg-versao"></span></p>
+                <button type="button" class="btn-secundario-cfg" onclick="openSection('termos')">Termo de uso</button>
+                <button type="button" class="btn-secundario-cfg" onclick="openSection('privacidade')">Política de privacidade</button>
+                <button type="button" onclick="atualizarApp()">🔄 Atualizar app</button>
+                <button type="button" class="btn-secundario-cfg" onclick="verificarInstalacao()">🔎 Verificar instalação</button>
+                <p class="cal-hint">Atualizar app recarrega os ficheiros mais recentes. Os seus dados não são apagados.</p>
+            </div>
+        </section>
+
+        <!-- Secção: Termo de uso -->
+        <section id="termos" class="tab-content">
+            <h2>Termo de uso</h2>
+            <div class="card texto-legal">
+                <h4>1. Sobre a aplicação</h4>
+                <p>O JW Programa Lite é uma versão simples da ferramenta pessoal para organizar os programas das reuniões por semana, o programa de pregação e a atividade e o relatório de campo.</p>
+                <p>Esta aplicação é um projeto independente, criado por um programador particular. <strong>Não foi criada, desenvolvida, patrocinada nem aprovada pelas Testemunhas de Jeová</strong> nem por qualquer das suas organizações, e não é um recurso oficial.</p>
+                <p>Por isso, <strong>não contacte a organização das Testemunhas de Jeová, as congregações nem os anciãos para obter informações, apoio ou esclarecimentos sobre esta aplicação</strong>: eles não a conhecem nem são responsáveis por ela. Dúvidas ou sugestões devem ser dirigidas apenas ao programador.</p>
+                <h4>2. Utilização</h4>
+                <p>A aplicação destina-se a uso pessoal. Cada utilizador é responsável pela informação que regista e pelo uso que faz dela.</p>
+                <h4>3. Dados e funcionamento offline</h4>
+                <p>A informação fica guardada no próprio dispositivo. Se limpar os dados do navegador, desinstalar a aplicação ou mudar de dispositivo, essa informação pode perder-se. Partilhe os seus relatórios para ter uma cópia.</p>
+                <h4>4. Sem garantias</h4>
+                <p>A aplicação é fornecida tal como está, sem garantia de funcionamento contínuo ou livre de erros. Confirme sempre horários e dados importantes. O programador não se responsabiliza por perdas de dados ou por decisões tomadas com base na informação apresentada.</p>
+                <h4>5. Alterações</h4>
+                <p>Este termo e a aplicação podem ser atualizados. Continuar a usar a aplicação significa aceitar a versão em vigor.</p>
+            </div>
+        </section>
+
+        <!-- Secção: Política de privacidade -->
+        <section id="privacidade" class="tab-content">
+            <h2>Política de privacidade</h2>
+            <div class="card texto-legal">
+                <h4>1. Que dados a aplicação guarda</h4>
+                <p>Apenas o que você escrever: programas e designações, dados de revisitas e estudantes (nome, telefone, publicação), atividades e relatórios de campo, agenda e configurações.</p>
+                <h4>2. Onde ficam guardados</h4>
+                <p>Exclusivamente no armazenamento local do seu dispositivo (navegador). A aplicação não tem conta de utilizador e não envia os seus dados para nenhum servidor.</p>
+                <h4>3. Partilha</h4>
+                <p>Os dados só saem do dispositivo quando você usa a opção Partilhar, por exemplo num relatório ou na cópia de segurança. Nesse caso, o conteúdo é entregue à aplicação que escolher, como o WhatsApp ou o Google Drive.</p>
+                <h4>4. Terceiros</h4>
+                <p>A aplicação não usa anúncios nem ferramentas de análise, e não partilha dados com terceiros.</p>
+                <h4>5. Dados de outras pessoas</h4>
+                <p>Ao registar nomes e telefones de estudantes ou interessados, trate essa informação com respeito e com o conhecimento dessas pessoas.</p>
+                <h4>6. Eliminar os dados</h4>
+                <p>Pode eliminar cada registo dentro da aplicação, ou apagar tudo limpando os dados do site nas definições do navegador.</p>
+            </div>
+        </section>
+        <!-- ===== REVISITAS ===== -->
+        <section id="revisitas" class="tab-content">
+            <div id="revisitas-main-view">
+                <div class="section-header-row">
+                    <h2>Revisitas</h2>
+                </div>
+                <div id="lista-revisitas-container" style="margin-top: 15px;"></div>
+                <div class="fab-container">
+                    <button type="button" class="reun-edit-fab" onclick="openRevisitaForm()" aria-label="Nova revisita">+</button>
+                </div>
+            </div>
+
+            <div id="revisita-form-view" style="display: none;">
+                <h2 id="form-revisita-titulo">Registar Revisita</h2>
+                <div class="card">
+                    <form id="revisita-form" onsubmit="saveRevisita(event)">
+                        <input type="hidden" id="rev-id">
+                        <h4>- Dados do Morador -</h4>
+                        <label>Nome:</label>
+                        <input type="text" id="rev-nome" required placeholder="Nome do morador">
+                        <label>Morada:</label>
+                        <input type="text" id="rev-morada" placeholder="Endereço / Morada">
+                        <label>Telefone:</label>
+                        <input type="tel" id="rev-telefone" placeholder="Contacto telefónico">
+                        <h4 style="margin-top:15px">- Dados para o Publicador -</h4>
+                        <label>Assunto a considerar:</label>
+                        <input type="text" id="rev-assunto" placeholder="Ex: O Reino de Deus">
+                        <label>Texto a ser lido:</label>
+                        <input type="text" id="rev-texto" placeholder="Ex: Apocalipse 21:3, 4">
+                        <label>Dia e hora:</label>
+                        <input type="datetime-local" id="rev-datahora">
+                        <label>Nota:</label>
+                        <textarea id="rev-nota" placeholder="Anotações importantes..."></textarea>
+                        <div class="checkbox-container">
+                            <input type="checkbox" id="rev-concluido">
+                            <label for="rev-concluido" class="checkbox-label">Revisita concluída</label>
+                        </div>
+                        <div style="display: flex; gap: 10px; margin-top: 15px;">
+                            <button type="submit">Salvar Revisita</button>
+                            <button type="button" onclick="closeRevisitaForm()" style="background-color: #64748b;">Cancelar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- Secção: Agenda -->
+        <section id="lembretes" class="tab-content">
+            <h2>Agenda</h2>
+            <div class="card">
+                <input type="text" id="novo-lembrete" placeholder="Novo compromisso ou lembrete...">
+                <label class="desig-card">
+                    <input type="checkbox" id="novo-lembrete-mostrar" checked>
+                    <div><strong>Mostrar agenda</strong><br><span>Aparece no resumo do ecrã Início</span></div>
+                </label>
+                <button id="add-lembrete" style="margin-top: 10px;">Adicionar</button>
+                <ul id="lista-lembretes"></ul>
+            </div>
+            <div id="agenda-pub-card" style="display:none">
+                <h4 class="sec-label">📢 Da congregação</h4>
+                <div class="card"><ul id="lista-agenda-pub"></ul></div>
+            </div>
+        </section>
+
+        <!-- Secção: Temas -->
+        <section id="temas" class="tab-content">
+            <h2>Temas</h2>
+            <div class="temas-grid">
+                <button type="button" class="tema-opcao" data-tema="claro" onclick="escolherTema('claro')"><span class="tema-prev claro"></span><b>Claro</b></button>
+                <button type="button" class="tema-opcao" data-tema="escuro" onclick="escolherTema('escuro')"><span class="tema-prev escuro"></span><b>Escuro</b></button>
+                <button type="button" class="tema-opcao" data-tema="auto" onclick="escolherTema('auto')"><span class="tema-prev auto"></span><b>Automático</b><small>como o telemóvel</small></button>
+            </div>
+        </section>
+
+
+        <!-- Secção: Estudantes -->
+        <section id="estudantes" class="tab-content">
+            <div class="section-header-row">
+                <h2>Estudantes da Bíblia</h2>
+                <button class="add-item-btn" onclick="openEstudanteForm()">+ Novo Estudante</button>
+            </div>
+            <div style="margin-top: 15px;">
+                <div class="cal-head">
+                    <button type="button" class="cal-nav" onclick="mudarMesEstudantes(-1)" aria-label="Mês anterior">◄</button>
+                    <div id="est-mes-titulo" class="cal-titulo">-</div>
+                    <button type="button" class="cal-nav" onclick="mudarMesEstudantes(1)" aria-label="Mês seguinte">►</button>
+                </div>
+            </div>
+            <div id="lista-estudantes-container" style="margin-top: 15px;"></div>
+            <div id="estudante-form-modal" class="modal" style="display: none;">
+                <div class="modal-content card">
+                    <h3 id="form-estudante-titulo">Registar Estudante</h3>
+                    <input type="hidden" id="est-id">
+                    <label>Nome:</label>
+                    <input type="text" id="est-nome" required placeholder="Nome do estudante">
+                    <label>Telefone:</label>
+                    <input type="tel" id="est-telefone" placeholder="Telefone">
+                    <label>Publicação de Estudo:</label>
+                    <input type="text" id="est-publicacao" placeholder="Ex: Seja Feliz para Sempre!">
+                    <label>Lição / Capítulo atual:</label>
+                    <input type="text" id="est-licao" placeholder="Ex: Lição 5">
+                    <div style="display: flex; gap: 10px; margin-top: 15px;">
+                        <button type="button" onclick="saveEstudante()">Salvar</button>
+                        <button type="button" onclick="closeEstudanteForm()" style="background-color: #64748b;">Cancelar</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+
+    </main>
+
+    <!-- Barra de Navegação Inferior -->
+    <nav id="bottom-nav">
+        <button type="button" data-tab="reunioes" onclick="switchTab('reunioes')"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Reuniões</span></button>
+        <button type="button" data-tab="pregacao" onclick="switchTab('pregacao')"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z"/></svg><span>Pregação</span></button>
+        <button type="button" data-tab="revisitas" onclick="switchTab('revisitas')"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg><span>Revisitas</span></button>
+        <button type="button" data-tab="relatorio" onclick="switchTab('relatorio')"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg><span>Relatório</span></button>
+    </nav>
+
+    <script src="app.js"></script>
+</body>
+</html>
