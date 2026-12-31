@@ -57,6 +57,56 @@ jobs:
                   img.resize((s, s), Image.LANCZOS).save(d + '/' + n + '.png')
           PY
 
+      - name: Android extra (barras, tela cheia)
+        run: |
+          cd build_apk/android/app/src/main/java/com/jwprograma/lite
+          cat > MainActivity.java <<'JAVA'
+          package com.jwprograma.lite;
+
+          import android.graphics.Color;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import android.webkit.JavascriptInterface;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  // cores das barras = cabeçalho e barra de baixo da app
+                  getWindow().setStatusBarColor(Color.parseColor("#1e3a8a"));
+                  getWindow().setNavigationBarColor(Color.parseColor("#1d4ed8"));
+                  if (Build.VERSION.SDK_INT >= 28) {
+                      getWindow().getAttributes().layoutInDisplayCutoutMode =
+                          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                  }
+                  // ponte para a app: JWNative.setFullscreen(true/false)
+                  getBridge().getWebView().addJavascriptInterface(new Object() {
+                      @JavascriptInterface
+                      public void setFullscreen(final boolean on) {
+                          runOnUiThread(new Runnable() {
+                              @Override
+                              public void run() {
+                                  WindowInsetsControllerCompat c =
+                                      WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                                  if (on) {
+                                      c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                                      c.hide(WindowInsetsCompat.Type.systemBars());
+                                  } else {
+                                      c.show(WindowInsetsCompat.Type.systemBars());
+                                  }
+                              }
+                          });
+                      }
+                  }, "JWNative");
+              }
+          }
+          JAVA
+
       - name: Compilar APK
         run: |
           cd build_apk/android
