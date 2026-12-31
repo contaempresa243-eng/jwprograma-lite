@@ -1,3 +1,22 @@
+// ================= ARMAZENAMENTO (separado do JW Programa completo) =================
+// O GitHub Pages partilha a origem entre apps: o Lite guarda tudo com o prefixo "lite:".
+const LITE_PREFIXO = 'lite:';
+const LS = {
+    _chaves() {
+        const r = [];
+        for (let i = 0; i < window.localStorage.length; i++) {
+            const k = window.localStorage.key(i);
+            if (k && k.indexOf(LITE_PREFIXO) === 0) r.push(k.slice(LITE_PREFIXO.length));
+        }
+        return r;
+    },
+    get length() { return this._chaves().length; },
+    key(i) { return this._chaves()[i] || null; },
+    getItem(k) { return window.localStorage.getItem(LITE_PREFIXO + k); },
+    setItem(k, v) { window.localStorage.setItem(LITE_PREFIXO + k, v); },
+    removeItem(k) { window.localStorage.removeItem(LITE_PREFIXO + k); }
+};
+
 // ================= UTILITÁRIOS =================
 function esc(value) {
     return String(value === undefined || value === null ? '' : value)
@@ -10,7 +29,7 @@ function esc(value) {
 
 function lsGet(key, fallback) {
     try {
-        const raw = localStorage.getItem(key);
+        const raw = LS.getItem(key);
         if (raw === null) return fallback;
         const parsed = JSON.parse(raw);
         return parsed === null ? fallback : parsed;
@@ -21,18 +40,18 @@ function lsGet(key, fallback) {
 
 function lsSet(key, value) {
     try {
-        localStorage.setItem(key, JSON.stringify(value));
+        LS.setItem(key, JSON.stringify(value));
     } catch (e) {
         alert('Não foi possível guardar os dados (armazenamento cheio ou bloqueado).');
     }
 }
 
 function rawGet(key) {
-    try { return localStorage.getItem(key) || ''; } catch (e) { return ''; }
+    try { return LS.getItem(key) || ''; } catch (e) { return ''; }
 }
 
 function rawSet(key, value) {
-    try { localStorage.setItem(key, value); } catch (e) { /* ignorar */ }
+    try { LS.setItem(key, value); } catch (e) { /* ignorar */ }
 }
 
 function byId(id) {
@@ -45,12 +64,9 @@ function isShown(id) {
 }
 
 // ================= ESTADO =================
-let revisitas = lsGet('jw_revisitas', []);
-let estudantes = lsGet('jw_estudantes', []);
-let lembretes = lsGet('jw_lembretes', []);
 
 // Configurações (guardadas em 'jw_config')
-const APP_VERSAO = '2.0';
+const APP_VERSAO = '2.0-lite';
 const CFG_CHAVE = 'jw_config';
 const TEXTO_ZOOM = { normal: 1, grande: 1.12, muito: 1.25 };
 
@@ -58,27 +74,26 @@ function normalizeConfig(c) {
     c = (c && typeof c === 'object') ? c : {};
     const i = (c.inicio && typeof c.inicio === 'object') ? c.inicio : {};
     const a = (c.aparencia && typeof c.aparencia === 'object') ? c.aparencia : {};
-    const max = Number(i.agendaMax);
     return {
         inicio: {
             reuniao: i.reuniao !== false,
-            visitaSC: i.visitaSC !== false,
-            revisitas: i.revisitas !== false,
-            agenda: i.agenda !== false,
-            agendaMax: [1, 2, 3, 5, 10].includes(max) ? max : 3,
             avisoRelatorio: i.avisoRelatorio !== false,
             lembreteCopia: i.lembreteCopia !== false
         },
         aparencia: {
             texto: TEXTO_ZOOM[a.texto] ? a.texto : 'normal',
             tema: ['claro', 'escuro', 'auto'].includes(a.tema) ? a.tema : 'claro',
-            telaCheia: a.telaCheia === true
+            telaCheia: a.telaCheia === true,
+            fundoFoto: a.fundoFoto !== false
         }
     };
 }
 
 let config = normalizeConfig(null);
 let relatorios = lsGet('jw_relatorios', []);
+let revisitas = lsGet('jw_revisitas', []);
+let estudantes = lsGet('jw_estudantes', []);
+let lembretes = lsGet('jw_lembretes', []);
 
 // Campos das reuniões: [chave no localStorage, id do input de edição, id do texto de detalhe]
 const CAMPOS_MEIO = [
@@ -90,17 +105,32 @@ const CAMPOS_MEIO = [
     ['m_t_perola', 'edit-t-perola', 'det-t-perola'],
     ['m_t_leit', 'edit-t-leit', 'det-t-leit'],
     ['m_emp_1', 'edit-emp-1', 'det-emp-1'],
+    ['m_emp_1_rot', 'edit-emp-1-rot', null],
     ['m_emp_2', 'edit-emp-2', 'det-emp-2'],
+    ['m_emp_2_rot', 'edit-emp-2-rot', null],
     ['m_emp_3', 'edit-emp-3', 'det-emp-3'],
+    ['m_emp_3_rot', 'edit-emp-3-rot', null],
     ['m_emp_4', 'edit-emp-4', 'det-emp-4'],
+    ['m_emp_4_rot', 'edit-emp-4-rot', null],
     ['m_emp_5', 'edit-emp-5', 'det-emp-5'],
+    ['m_emp_5_rot', 'edit-emp-5-rot', null],
     ['m_viv_1', 'edit-viv-1', 'det-viv-1'],
+    ['m_viv_1_rot', 'edit-viv-1-rot', null],
     ['m_viv_2', 'edit-viv-2', 'det-viv-2'],
+    ['m_viv_2_rot', 'edit-viv-2-rot', null],
     ['m_viv_3', 'edit-viv-3', 'det-viv-3'],
+    ['m_viv_3_rot', 'edit-viv-3-rot', null],
     ['m_est_dir', 'edit-est-dir', 'det-est-dir'],
     ['m_est_leit', 'edit-est-leit', 'det-est-leit'],
     ['m_or_fim', 'edit-oracao-fim-meio', 'det-oracao-fim-meio']
 ];
+
+// Títulos editáveis das partes: [chave, input do editor, texto por defeito, span do detalhe]
+const ROTULOS_PARTES = [];
+['emp:5', 'viv:3'].forEach(s => {
+    const g = s.split(':')[0], k = +s.split(':')[1];
+    for (let n = 1; n <= k; n++) ROTULOS_PARTES.push(['m_' + g + '_' + n + '_rot', 'edit-' + g + '-' + n + '-rot', 'Parte ' + n, 'det-' + g + '-' + n + '-rot']);
+});
 
 const CAMPOS_FIM = [
     ['f_dia', 'edit-dia-fim', null],
@@ -134,7 +164,7 @@ function rKey(k, w) { return 'jw_r_' + (w || semanaAtual()) + '_' + k; }
 function rGet(k, w) { return rawGet(rKey(k, w)); }
 function rSet(k, v, w) {
     try {
-        if (v) localStorage.setItem(rKey(k, w), v); else localStorage.removeItem(rKey(k, w));
+        if (v) LS.setItem(rKey(k, w), v); else LS.removeItem(rKey(k, w));
     } catch (e) { /* ignorar */ }
 }
 // segundas-feiras de um mês ("AAAA-MM") = semanas desse mês (4 ou 5)
@@ -166,10 +196,10 @@ function migrarReunioesAntigas() {
     try {
         const w = semanaAtual();
         CAMPOS_MEIO.concat(CAMPOS_FIM).forEach(c => {
-            const v = localStorage.getItem(c[0]);
+            const v = LS.getItem(c[0]);
             if (v === null) return;
             if (v && !rGet(c[0], w)) rSet(c[0], v, w);
-            localStorage.removeItem(c[0]);
+            LS.removeItem(c[0]);
         });
     } catch (e) { /* ignorar */ }
 }
@@ -283,38 +313,44 @@ function switchTab(tabId) {
         if (reunSelecionando) reunSelSair();
         closeMeetingDetail();
     }
-    if (tabId !== 'revisitas') {
-        closeRevisitaForm();
-        hideEstudantesView();
-    }
     if (tabId !== 'pregacao') {
         closePregacaoEditor();
-    }
-    if (tabId !== 'superintendente') {
-        resetVisitaSC();
     }
     if (tabId !== 'relatorio') {
         resetRelatorio();
     }
+    if (tabId !== 'revisitas') {
+        const rf = byId('revisita-form-view'), rm = byId('revisitas-main-view');
+        if (rf) rf.style.display = 'none';
+        if (rm) rm.style.display = 'block';
+    }
+    if (tabId === 'revisitas') {
+        renderRevisitas();
+    }
+    if (tabId === 'estudantes') {
+        renderEstudantes();
+    }
+    if (tabId === 'lembretes') {
+        renderLembretes();
+    }
+    if (tabId === 'temas') {
+        renderTemas();
+    }
+    document.querySelectorAll('#bottom-nav button').forEach(b => b.classList.toggle('ativo', b.getAttribute('data-tab') === tabId));
     if (tabId === 'inicio') {
         loadDynamicAgenda();
     }
     if (tabId === 'pregacao') {
         loadPregacaoData();
     }
-    if (tabId === 'superintendente') {
-        loadVisitaSC();
-    }
     if (tabId === 'configuracao') {
         cfgCarregarUI();
-    }
-    if (tabId === 'programa') {
-        renderVisaoGeral();
     }
     if (tabId === 'relatorio') {
         relMostrar('rel-lista-view');
         setRelAba(relAba);
     }
+    document.body.classList.toggle('no-inicio', tabId === 'inicio');
     updateBackBtnVisibility();
 }
 
@@ -330,10 +366,10 @@ function openSection(tabId) {
 
 // Botão de Voltar (Seta <)
 function goBack() {
-    if (reunSelecionando) {
+    if (isShown('estudante-form-modal') && byId('estudante-form-modal').style.display !== 'none') {
+        closeEstudanteForm();
+    } else if (reunSelecionando) {
         reunSelSair();
-    } else if (isShown('estudantes-view')) {
-        hideEstudantesView();
     } else if (isShown('revisita-form-view')) {
         closeRevisitaForm();
     } else if (isShown('pregacao-editor-view')) {
@@ -344,10 +380,6 @@ function goBack() {
         closeAtivForm();
     } else if (isShown('rel-form-view')) {
         closeRelForm();
-    } else if (isShown('sc-form-view')) {
-        openScOpcoes();
-    } else if (isShown('sc-opcoes-view')) {
-        closeScOpcoes();
     } else if (isShown('detalhe-meio-view') || isShown('detalhe-fim-view') ||
                isShown('edit-meio-view') || isShown('edit-fim-view')) {
         closeMeetingDetail();
@@ -362,18 +394,288 @@ function goBack() {
 
 function updateBackBtnVisibility() {
     const backBtn = byId('back-btn');
-    const estudantesBtn = byId('estudantes-btn');
-    if (!backBtn || !estudantesBtn) return;
-
+    if (!backBtn) return;
     const activeEl = document.querySelector('.tab-content.active');
     const activeTab = activeEl ? activeEl.id : 'inicio';
-
-    const inSubView = isShown('revisita-form-view') || isShown('estudantes-view') || isShown('pregacao-editor-view');
-
-    const revListVisible = !isShown('estudantes-view') && !isShown('revisita-form-view');
-    estudantesBtn.style.display = (activeTab === 'revisitas' && revListVisible) ? 'flex' : 'none';
-
+    const inSubView = isShown('pregacao-editor-view');
     backBtn.style.display = (activeTab !== 'inicio' || inSubView) ? 'flex' : 'none';
+}
+
+// ================= NOVIDADES PUBLICADAS (programa.json) =================
+// A app principal (administrador) publica programa.json no mesmo sítio da Lite.
+// A Lite só lê: avisa quando há novidades (com internet) e aplica-as ao tocar em 🔄.
+const PUB_FICHEIRO = 'programa.json';
+const PUB_CAMPOS = CAMPOS_MEIO.map(c => c[0]).concat(CAMPOS_FIM.map(c => c[0]));
+let pubPendente = false;
+
+function pubAgenda() {
+    const l = lsGet('jw_pub_agenda', []);
+    return Array.isArray(l) ? l.filter(t => typeof t === 'string' && t.trim()) : [];
+}
+
+function pubValido(o) {
+    return !!o && typeof o === 'object' && o.app === 'jw-programa-publicado' &&
+        typeof o.versao === 'number' && o.semanas && typeof o.semanas === 'object' && Array.isArray(o.agenda);
+}
+
+async function pubBuscar() {
+    const r = await fetch(PUB_FICHEIRO + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('sem ficheiro');
+    const o = await r.json();
+    if (!pubValido(o)) throw new Error('formato');
+    return o;
+}
+
+function pubMostrarAviso(sim) {
+    pubPendente = !!sim;
+    const el = byId('pub-aviso');
+    if (el) el.style.display = sim ? 'block' : 'none';
+    const b = byId('atualizar-btn');
+    if (b) b.classList.toggle('com-novidade', !!sim);
+}
+
+// Verifica se há novidades (só com internet). Não altera nada, apenas avisa.
+async function pubVerificar() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    try {
+        const o = await pubBuscar();
+        const atual = Number(rawGet('jw_pub_versao')) || 0;
+        const nova = o.versao > atual;
+        const jaAvisou = pubPendente;
+        pubMostrarAviso(nova);
+        if (nova && !jaAvisou) mostrarAviso('🔔 Há novidades do programa');
+    } catch (e) { /* sem internet, sem ficheiro ou inválido: ignora */ }
+}
+
+// Aplica as novidades (programas das reuniões e agenda). Devolve true se aplicou.
+async function pubAplicar() {
+    try {
+        const o = await pubBuscar();
+        const atual = Number(rawGet('jw_pub_versao')) || 0;
+        if (o.versao <= atual) return false;
+        Object.keys(o.semanas).forEach(w => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(w)) return;
+            const dados = o.semanas[w] || {};
+            PUB_CAMPOS.forEach(k => rSet(k, typeof dados[k] === 'string' ? dados[k] : '', w));
+        });
+        // imagens de fundo publicadas (guardadas à parte das imagens do próprio utilizador)
+        Object.keys(o.semanas).forEach(w => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(w)) return;
+            const f = (o.semanas[w] || {}).foto;
+            rSet('pubfoto', (typeof f === 'string' && f.indexOf('data:image/') === 0) ? f : '', w);
+        });
+        lsSet('jw_pub_agenda', o.agenda.filter(t => typeof t === 'string'));
+        rawSet('jw_pub_versao', String(o.versao));
+        pubMostrarAviso(false);
+        return true;
+    } catch (e) { return false; }
+}
+
+window.addEventListener('online', pubVerificar);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pubVerificar(); });
+setInterval(pubVerificar, 10 * 60 * 1000);
+setTimeout(pubVerificar, 1500);
+
+// ================= AGENDA (LEMBRETES) =================
+function normalizeLembrete(x) {
+    if (typeof x === 'string') return { texto: x.trim(), mostrar: true };
+    x = (x && typeof x === 'object') ? x : {};
+    return { texto: String(x.texto || '').trim(), mostrar: x.mostrar !== false };
+}
+
+function renderAgendaPub() {
+    const card = byId('agenda-pub-card'), ul = byId('lista-agenda-pub');
+    if (!card || !ul) return;
+    const l = pubAgenda();
+    card.style.display = l.length ? '' : 'none';
+    ul.innerHTML = l.map(t => '<li class="agenda-item"><div class="agenda-linha"><span>📢 ' + esc(t) + '</span></div></li>').join('');
+}
+
+function renderLembretes() {
+    renderAgendaPub();
+    const lista = byId('lista-lembretes');
+    if (!lista) return;
+    if (lembretes.length === 0) {
+        lista.innerHTML = '<li style="padding: 8px 0; color: #64748b; list-style: none;">Nada na agenda.</li>';
+        return;
+    }
+    lista.innerHTML = lembretes.map((l, index) =>
+        '<li class="agenda-item">' +
+            '<div class="agenda-linha"><span>• ' + esc(l.texto) + '</span>' +
+            '<button type="button" class="btn-danger" style="width: auto; padding: 6px 10px; font-size: 0.8rem;" onclick="deleteLembrete(' + index + ')">Apagar</button></div>' +
+            '<label class="agenda-mostrar"><input type="checkbox" onchange="toggleLembreteMostrar(' + index + ', this.checked)"' +
+                (l.mostrar ? ' checked' : '') + '> Mostrar agenda</label>' +
+        '</li>'
+    ).join('');
+}
+
+function addLembrete() {
+    const input = byId('novo-lembrete');
+    if (!input) return;
+    const texto = input.value.trim();
+    if (texto === '') return;
+    const caixa = byId('novo-lembrete-mostrar');
+    lembretes.push({ texto: texto, mostrar: caixa ? !!caixa.checked : true });
+    lsSet('jw_lembretes', lembretes);
+    input.value = '';
+    renderLembretes();
+    loadDynamicAgenda();
+}
+
+function toggleLembreteMostrar(index, marcado) {
+    if (!lembretes[index]) return;
+    lembretes[index].mostrar = !!marcado;
+    lsSet('jw_lembretes', lembretes);
+    loadDynamicAgenda();
+}
+
+function deleteLembrete(index) {
+    lembretes.splice(index, 1);
+    lsSet('jw_lembretes', lembretes);
+    renderLembretes();
+    loadDynamicAgenda();
+}
+
+lembretes = (Array.isArray(lembretes) ? lembretes : []).map(normalizeLembrete).filter(l => l.texto);
+(function () {
+    const b = byId('add-lembrete');
+    if (b) b.addEventListener('click', addLembrete);
+    const inp = byId('novo-lembrete');
+    if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLembrete(); } });
+})();
+
+// ================= TEMAS =================
+function escolherTema(t) {
+    config.aparencia.tema = ['claro', 'escuro', 'auto'].includes(t) ? t : 'claro';
+    const sel = byId('cfg-tema');
+    if (sel) sel.value = config.aparencia.tema;
+    guardarConfig();
+    aplicarAparencia();
+    renderTemas();
+}
+
+function renderTemas() {
+    document.querySelectorAll('.tema-opcao').forEach(b =>
+        b.classList.toggle('ativo', b.getAttribute('data-tema') === config.aparencia.tema));
+}
+
+// ================= ESTUDANTES =================
+function abrirEstudantes() {
+    estMesKey = '';
+    switchTab('estudantes');
+}
+
+function mesAtualKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+}
+
+function estudouNoMes(est, mesKey) {
+    return !!est && Array.isArray(est.meses) && est.meses.includes(mesKey);
+}
+
+let estMesKey = '';
+
+function estMesAtual() {
+    return /^\d{4}-\d{2}$/.test(estMesKey) ? estMesKey : mesAtualKey();
+}
+
+function mudarMesEstudantes(delta) {
+    const p = estMesAtual().split('-').map(Number);
+    const d = new Date(p[0], p[1] - 1 + delta, 1);
+    estMesKey = d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+    renderEstudantes();
+}
+
+function toggleEstudouMes(index, marcado) {
+    const est = estudantes[index];
+    if (!est) return;
+    const key = estMesAtual();
+    const meses = Array.isArray(est.meses) ? est.meses.filter(m => m !== key) : [];
+    if (marcado) meses.push(key);
+    est.meses = meses;
+    lsSet('jw_estudantes', estudantes);
+}
+
+function renderEstudantes() {
+    const container = byId('lista-estudantes-container');
+    if (!container) return;
+    const titulo = byId('est-mes-titulo');
+    if (titulo) {
+        const p = estMesAtual().split('-');
+        titulo.textContent = MESES[Number(p[1]) - 1] + ' ' + p[0];
+    }
+    container.innerHTML = '';
+    if (estudantes.length === 0) {
+        return;
+    }
+    estudantes.forEach((est, index) => {
+        const card = document.createElement('div');
+        card.className = 'item-card';
+        card.innerHTML =
+            '<h3>🎓 ' + esc(est.nome) + '</h3>' +
+            '<p><strong>Telefone:</strong> ' + esc(est.telefone || '-') + '</p>' +
+            '<p><strong>Publicação:</strong> ' + esc(est.publicacao || '-') + '</p>' +
+            '<p><strong>Lição / Capítulo:</strong> ' + esc(est.licao || '-') + '</p>' +
+            '<label class="est-check"><input type="checkbox" onchange="toggleEstudouMes(' + index + ', this.checked)"' +
+                (estudouNoMes(est, estMesAtual()) ? ' checked' : '') + '> Estudou em ' + esc(mesTextoDeKey(estMesAtual())) + '</label>' +
+            '<div class="item-actions">' +
+                '<button onclick="openEstudanteForm(' + index + ')">Editar</button>' +
+                '<button class="btn-danger" onclick="deleteEstudante(' + index + ')">Eliminar</button>' +
+            '</div>';
+        container.appendChild(card);
+    });
+}
+
+function openEstudanteForm(index) {
+    byId('estudante-form-modal').style.display = 'flex';
+    if (index !== undefined && index !== null) {
+        const est = estudantes[index];
+        byId('form-estudante-titulo').textContent = 'Editar Estudante';
+        byId('est-id').value = index;
+        byId('est-nome').value = est.nome || '';
+        byId('est-telefone').value = est.telefone || '';
+        byId('est-publicacao').value = est.publicacao || '';
+        byId('est-licao').value = est.licao || '';
+    } else {
+        byId('form-estudante-titulo').textContent = 'Registar Estudante';
+        byId('est-id').value = '';
+        byId('est-nome').value = '';
+        byId('est-telefone').value = '';
+        byId('est-publicacao').value = '';
+        byId('est-licao').value = '';
+    }
+}
+
+function closeEstudanteForm() {
+    byId('estudante-form-modal').style.display = 'none';
+}
+
+function saveEstudante() {
+    const id = byId('est-id').value;
+    const nome = byId('est-nome').value.trim();
+    if (!nome) { alert('Por favor, insira o nome do estudante.'); return; }
+    const antigo = (id !== '' && estudantes[Number(id)]) ? estudantes[Number(id)] : null;
+    const estData = {
+        nome: nome,
+        telefone: byId('est-telefone').value.trim(),
+        publicacao: byId('est-publicacao').value.trim(),
+        licao: byId('est-licao').value.trim(),
+        meses: (antigo && Array.isArray(antigo.meses)) ? antigo.meses.slice() : []
+    };
+    if (antigo) estudantes[Number(id)] = estData; else estudantes.push(estData);
+    lsSet('jw_estudantes', estudantes);
+    closeEstudanteForm();
+    renderEstudantes();
+}
+
+function deleteEstudante(index) {
+    appConfirm('Deseja eliminar este estudante?', { icone: '🗑️', titulo: 'Eliminar estudante', ok: 'Eliminar', perigo: true }).then(ok => {
+        if (!ok) return;
+        estudantes.splice(index, 1);
+        lsSet('jw_estudantes', estudantes);
+        renderEstudantes();
+    });
 }
 
 // ================= PREGAÇÃO (MEU PROGRAMA + EDITOR COM CALENDÁRIO) =================
@@ -391,12 +693,13 @@ const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
                'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
 // Metas mensais em horas, por designação
-const METAS_HORAS = { Regular: 50, Especial: 80, Auxiliar: 30 };
+const METAS_HORAS = { Regular: 50, Especial: 80, Auxiliar: 30, Publicador: 0 };
 
 const METAS_TEXTO = {
     Regular: 'Meta: 50 h/mês',
     Especial: 'Meta: 80 h/mês',
-    Auxiliar: 'Meta: 30 h/mês (15 h em semana de visita do SC)'
+    Auxiliar: 'Meta: 30 h/mês (15 h em semana de visita do SC)',
+    Publicador: 'Sem meta de horas'
 };
 
 // Dados do programa (guardados em 'jw_meu_programa' ao carregar em "Salvar Programa"):
@@ -496,6 +799,7 @@ function resumoHtml(p, y, m) {
         html += '<p class="cal-hint">Escolha uma designação para ver o cálculo das horas.</p>';
         return html;
     }
+    if (p.designacao === 'Publicador') return html;
 
     const metaMes = METAS_HORAS[p.designacao] || 0;
     html += '<p><strong>Meta do mês:</strong> ' + metaMes + ' h' +
@@ -521,18 +825,14 @@ function renderMeuPrograma() {
 
     const p = progSalvo;
     if (programaVazio(p)) {
-        box.innerHTML =
-            '<div class="card">' +
-                '<p>Ainda não criou o seu programa de pregação.</p>' +
-                '<p class="cal-hint">Toque em + para criar.</p>' +
-            '</div>';
+        box.innerHTML = '';
         return;
     }
 
     // Designação
     let html = '<h4 class="sec-label">Designação</h4>';
     if (p.designacao) {
-        html += '<div class="desig-card ro"><div><strong>Pioneiro ' + esc(p.designacao) + '</strong><br>' +
+        html += '<div class="desig-card ro"><div><strong>' + (p.designacao === 'Publicador' ? '' : 'Pioneiro ') + esc(p.designacao) + '</strong><br>' +
             '<span>' + esc(METAS_TEXTO[p.designacao] || '') + '</span></div></div>';
     } else {
         html += '<div class="desig-card ro"><div><strong>Sem designação</strong><br>' +
@@ -567,21 +867,58 @@ function renderMeuPrograma() {
     // Meta de hora por dia de pregação
     if (!p.designacao) {
         html += '<p class="cal-hint">Escolha uma designação para ver a meta de horas.</p>';
+    } else if (p.designacao === 'Publicador') {
+        html += '<p class="cal-hint">Publicador: sem meta de horas.</p>';
     } else if (nMes === 0) {
         html += '<p class="cal-hint">Sem dias marcados neste mês.</p>';
     } else {
         const metaMes = METAS_HORAS[p.designacao] || 0;
-        html += '<div class="dia-linha meta"><strong>Meta de hora</strong>' +
-            '<span>cerca de ' + formatHoras(metaMes / nMes) + ' h por dia</span></div>' +
-            '<p class="cal-hint">' + metaMes + ' h do mês ÷ ' + nMes + ' dia(s) marcado(s)</p>';
+        html += metaProgressoHtml(p, metaMes);
     }
     html += '</div>';
 
-    // Resumo
-    html += '<h4 class="sec-label">Resumo</h4>' +
-        '<div class="card resumo-card">' + resumoHtml(p, resAno, resMes) + '</div>';
-
+    // Lápis (centro inferior do ecrã) só com programa guardado; sem programa fica o "+"
     box.innerHTML = html;
+    const lapis = byId('pregacao-lapis');
+    if (lapis) lapis.style.display = programaVazio(p) ? 'none' : 'flex';
+    const fab = byId('pregacao-fab-box');
+    if (fab) fab.style.display = programaVazio(p) ? '' : 'none';
+}
+
+// Progresso do mês no cartão "Dias de Pregação": o que falta (horas e dias),
+// calculado a partir das atividades registadas no Relatório de campo.
+function metaProgressoHtml(p, metaMes) {
+    const mesKey = resAno + '-' + pad2(resMes + 1);
+    const feitosMin = ativTotaisMes(mesKey).minutos;
+    const faltaMin = Math.max(0, metaMes * 60 - feitosMin);
+    const hoje = hojeKey();
+    const total = new Date(resAno, resMes + 1, 0).getDate();
+    const marcados = countMarkedInMonth(p, resAno, resMes);
+    let porPregar = 0;
+    for (let d = 1; d <= total; d++) {
+        if (!isMarked(p, resAno, resMes, d)) continue;
+        const k = dateKey(resAno, resMes, d);
+        const feito = atividades.some(a => a.data === k && a.minutos > 0);
+        if (!feito && k >= hoje) porPregar++;
+    }
+    const feitosTxt = feitosMin > 0 ? 'Já fez ' + fmtMinutos(feitosMin) + ' neste mês.' : 'Ainda sem horas registadas neste mês.';
+    let h = '';
+    if (faltaMin === 0) {
+        h += '<div class="dia-linha meta"><strong>Meta do mês</strong><span>cumprida ✔</span></div>' +
+             '<p class="cal-hint">' + feitosTxt + '</p>';
+        return h;
+    }
+    const faltaH = faltaMin / 60;
+    if (porPregar > 0) {
+        h += '<div class="dia-linha meta"><strong>Meta de hora</strong>' +
+             '<span>cerca de ' + formatHoras(faltaH / porPregar) + ' h por dia</span></div>';
+    } else {
+        h += '<div class="dia-linha meta"><strong>Faltam</strong><span>' + fmtMinutos(faltaMin) + '</span></div>';
+    }
+    h += '<p class="cal-hint">' + formatHoras(faltaH) + ' h do mês por fazer ÷ ' + porPregar +
+         ' dia(s) por pregar (de ' + marcados + ' marcado(s))</p>' +
+         '<p class="cal-hint">' + feitosTxt + '</p>';
+    return h;
 }
 
 function mudarMesResultado(delta) {
@@ -620,8 +957,10 @@ function openPregacaoEditor() {
     const titulo = byId('editor-titulo');
     if (titulo) titulo.textContent = programaVazio(progSalvo) ? 'Criar programa' : 'Editar programa';
 
+    calVisivel = false;   // programa já guardado: calendário oculto (botão "Editar dias")
     refreshEditor();
     syncDesignacaoChecks();
+    calAtualizarVisibilidade();
 
     const main = byId('app-container');
     if (main) main.scrollTop = 0;
@@ -650,6 +989,27 @@ function savePrograma() {
     closePregacaoEditor();
     const main = byId('app-container');
     if (main) main.scrollTop = 0;
+}
+
+let calVisivel = false;
+function calAtualizarVisibilidade() {
+    const card = byId('cal-card');
+    if (!card) return;
+    const temDes = !!prog.designacao;
+    card.style.display = (temDes && calVisivel) ? 'block' : 'none';
+    // lápis dentro do cartão da designação escolhida (só com o calendário fechado)
+    document.querySelectorAll('.desig-lapis').forEach(b => { b.style.display = (temDes && !calVisivel) ? 'inline-flex' : 'none'; });
+    atualizarBotaoSalvar();
+}
+function calConcluir() {
+    calVisivel = false;
+    calAtualizarVisibilidade();
+    const bt = document.querySelector('.desig-card:has(input:checked)');
+    if (bt) bt.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function calAbrir() {
+    calVisivel = true;
+    calAtualizarVisibilidade();
 }
 
 function refreshEditor() {
@@ -732,78 +1092,21 @@ function syncDesignacaoChecks() {
 // Só uma designação ativa de cada vez
 function handleDesignationCheck(designationName, checkbox) {
     prog.designacao = checkbox.checked ? designationName : '';
+    calVisivel = !!prog.designacao;   // ao escolher uma designação, mostra o calendário
     syncDesignacaoChecks();
     renderResumo();
+    calAtualizarVisibilidade();
 }
 
 function renderResumo() {
     const el = byId('resumo-pregacao');
     if (el) el.innerHTML = resumoHtml(prog, calAno, calMes);
+    atualizarBotaoSalvar();
 }
-
-// ================= PESQUISA =================
-const PESQUISA_VAZIA = '<p style="color: #64748b; font-size: 0.9rem;">Comece a digitar para ver os resultados...</p>';
-
-function openSearchModal() {
-    byId('search-modal').style.display = 'flex';
-    byId('search-input').value = '';
-    byId('search-results').innerHTML = PESQUISA_VAZIA;
-    byId('search-input').focus();
-    byId('dropdown-menu').classList.remove('show');
-}
-
-function closeSearchModal() {
-    byId('search-modal').style.display = 'none';
-}
-
-function performSearch(query) {
-    const resultsContainer = byId('search-results');
-    if (!query.trim()) {
-        resultsContainer.innerHTML = PESQUISA_VAZIA;
-        return;
-    }
-
-    const q = query.toLowerCase();
-    let html = '';
-    const has = (v) => v && String(v).toLowerCase().includes(q);
-
-    const revsMatched = revisitas.filter(r => has(r.nome) || has(r.morada) || has(r.assunto) || has(r.nota));
-    if (revsMatched.length > 0) {
-        html += '<h4 style="color: #1e3a8a; margin-top: 5px; font-size: 0.9rem;">💬 Revisitas</h4>';
-        revsMatched.forEach(r => {
-            html += '<div style="padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem;">' +
-                '<strong>' + esc(r.nome) + '</strong> - ' + esc(r.assunto || 'Sem assunto') + '<br>' +
-                '<span style="color: #64748b;">' + esc(r.morada || '') + '</span></div>';
-        });
-    }
-
-    const estsMatched = estudantes.filter(e => has(e.nome) || has(e.publicacao));
-    if (estsMatched.length > 0) {
-        html += '<h4 style="color: #1e3a8a; margin-top: 10px; font-size: 0.9rem;">🎓 Estudantes</h4>';
-        estsMatched.forEach(e => {
-            html += '<div style="padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem;">' +
-                '<strong>' + esc(e.nome) + '</strong> (' + esc(e.publicacao || 'Sem publicação') + ')</div>';
-        });
-    }
-
-    const lemsMatched = lembretes.filter(l => has(l.texto));
-    if (lemsMatched.length > 0) {
-        html += '<h4 style="color: #1e3a8a; margin-top: 10px; font-size: 0.9rem;">📌 Agenda</h4>';
-        lemsMatched.forEach(l => {
-            html += '<div style="padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem;">• ' + esc(l.texto) + '</div>';
-        });
-    }
-
-    const relsMatched = relatorios.filter(r => has(r.mes) || has(r.nome) || has(r.nota));
-    if (relsMatched.length > 0) {
-        html += '<h4 style="color: #1e3a8a; margin-top: 10px; font-size: 0.9rem;">📄 Relatórios</h4>';
-        relsMatched.forEach(r => {
-            html += '<div style="padding: 6px 0; border-bottom: 1px solid #f1f5f9; font-size: 0.85rem;">' +
-                '<strong>' + esc(r.mes) + '</strong>' + (r.nome ? ' – ' + esc(r.nome) : '') + (r.minutos ? ' – ' + esc(fmtMinutos(r.minutos)) : '') + '</div>';
-        });
-    }
-
-    resultsContainer.innerHTML = html || '<p style="color: #64748b; font-size: 0.9rem;">Nenhum resultado encontrado.</p>';
+// "Salvar Programa" só aparece com o programa preenchido: designação + pelo menos um dia
+function atualizarBotaoSalvar() {
+    const ok = !!prog.designacao && (prog.dias.length > 0 || prog.extras.length > 0);
+    document.querySelectorAll('.desig-salvar').forEach(b => { b.style.display = ok ? 'inline-flex' : 'none'; });
 }
 
 // ================= MENUS =================
@@ -811,13 +1114,173 @@ function toggleMenu() {
     byId('dropdown-menu').classList.toggle('show');
 }
 
-function toggleFabMenu() {
-    byId('fab-menu').classList.toggle('show');
+// ================= INICIAR REUNIÃO (cronómetro) =================
+// estado guardado: {tipo, inicio, fimProg, fim, fase: 'corre'|'auto'|'exc'|'fim'}
+let iniTipoSel = null;
+let iniTick = null;
+
+function iniEstado() { return lsGet('jw_reun_sessao', null); }
+function iniGuardar(s) { if (s) lsSet('jw_reun_sessao', s); else LS.removeItem('jw_reun_sessao'); }
+function iniDur() { const n = parseInt(rawGet('jw_reun_duracao') || '105', 10); return (n >= 10 && n <= 300) ? n : 105; }
+function iniDuracao() {
+    const v = parseInt(byId('ini-dur').value, 10);
+    if (v >= 10 && v <= 300) rawSet('jw_reun_duracao', String(v));
+    else byId('ini-dur').value = iniDur();
+}
+function iniFmtHora(ms) {
+    const d = new Date(ms), p = n => String(n).padStart(2, '0');
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+function iniFmtDur(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000)), p = n => String(n).padStart(2, '0');
+    return p(Math.floor(s / 3600)) + ':' + p(Math.floor(s % 3600 / 60)) + ':' + p(s % 60);
+}
+// Reunião "por defeito": a de hoje; senão fim de semana ao sábado/domingo, meio de semana nos outros dias
+function iniTipoPadrao() {
+    const hoje = new Date();
+    const h = reunioesDeHoje(hoje);
+    if (h.length) return h[0].dia === rGet('f_dia', segundaDe(hoje)) && h[0].dia !== rGet('m_dia', segundaDe(hoje)) ? 'fim' : 'meio';
+    return (hoje.getDay() === 0 || hoje.getDay() === 6) ? 'fim' : 'meio';
+}
+// Hora programada de fim (ms) se a reunião é hoje e tem hora; senão null
+function iniFimProgramado(tipo, agora) {
+    const hoje = new Date(agora);
+    const seg = segundaDe(hoje);
+    const dia = rGet(tipo === 'meio' ? 'm_dia' : 'f_dia', seg);
+    const hora = rGet(tipo === 'meio' ? 'm_hora' : 'f_hora', seg);
+    const idx = DIAS_SEMANA.findIndex(d => d.nome === dia);
+    if (idx !== (hoje.getDay() + 6) % 7 || !/^\d{1,2}:\d{2}/.test(hora || '')) return null;
+    const hp = hora.split(':');
+    const ini = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate(), +hp[0], +hp[1], 0).getTime();
+    return ini + iniDur() * 60000;
+}
+
+function iniTipo(t) {
+    const s = iniEstado();
+    if (s && s.fase !== 'fim') return; // bloqueado enquanto decorre
+    iniTipoSel = t;
+    if (s && s.fase === 'fim') iniGuardar(null);
+    iniRender();
+}
+
+function iniToque() {
+    let s = iniEstado();
+    const agora = Date.now();
+    if (!s || s.fase === 'fim') {
+        const tipo = iniTipoSel || iniTipoPadrao();
+        const prog = iniFimProgramado(tipo, agora);
+        // fim programado: hora marcada + duração (se já passou, conta a partir de agora)
+        const fimProg = (prog && prog > agora) ? prog : agora + iniDur() * 60000;
+        s = { tipo: tipo, inicio: agora, fimProg: fimProg, fim: null, fase: 'corre' };
+        iniGuardar(s);
+    } else if (s.fase === 'corre' || s.fase === 'exc') {
+        s.fim = agora; s.fase = 'fim';        // terminar manualmente
+        iniGuardar(s);
+    } else if (s.fase === 'auto') {            // já parou no tempo: toque limpa
+        iniGuardar(null);
+    }
+    iniRender();
+}
+
+function iniContinuar() {
+    const s = iniEstado();
+    if (!s || s.fase !== 'auto') return;
+    s.fase = 'exc'; s.fim = null;
+    iniGuardar(s);
+    iniRender();
+}
+
+function iniRender() {
+    const s = iniEstado();
+    const tipo = (s && s.tipo) || iniTipoSel || iniTipoPadrao();
+    iniTipoSel = tipo;
+    const circ = byId('ini-circulo');
+    if (!circ) return;
+    const agora = Date.now();
+    const rodando = s && (s.fase === 'corre' || s.fase === 'exc');
+    byId('ini-tipo-meio').classList.toggle('ativa', tipo === 'meio');
+    byId('ini-tipo-fim').classList.toggle('ativa', tipo === 'fim');
+    byId('ini-tipos').classList.toggle('bloq', !!(s && s.fase !== 'fim'));
+    byId('ini-dur').value = iniDur();
+    byId('ini-dur').disabled = !!rodando;
+    circ.classList.remove('verde', 'vermelho', 'rodando');
+    byId('ini-continuar').style.display = 'none';
+    const txt = byId('ini-texto'), sub = byId('ini-sub'), res = byId('ini-resultado');
+
+    // transição automática no tempo programado
+    if (s && s.fase === 'corre' && agora >= s.fimProg) {
+        s.fase = 'auto'; s.fim = s.fimProg; iniGuardar(s);
+    }
+    const t = iniEstado();
+
+    if (!t) {
+        txt.textContent = 'Iniciar reunião'; sub.textContent = '';
+        byId('ini-t-inicio').textContent = '--:--:--';
+        byId('ini-t-fim').textContent = '--:--:--';
+        res.textContent = ''; res.className = 'ini-resultado';
+        const prog = iniFimProgramado(tipo, agora);
+        byId('ini-info').textContent = prog
+            ? 'Fim programado: ' + iniFmtHora(prog).slice(0, 5)
+            : 'Duração programada: ' + iniDur() + ' min';
+        return;
+    }
+    byId('ini-t-inicio').textContent = iniFmtHora(t.inicio);
+    byId('ini-info').textContent = 'Fim programado: ' + iniFmtHora(t.fimProg).slice(0, 5);
+    if (t.fase === 'corre') {
+        circ.classList.add('rodando');
+        txt.textContent = iniFmtDur(agora - t.inicio);
+        sub.textContent = 'Faltam ' + iniFmtDur(t.fimProg - agora) + ' · toque para terminar';
+        byId('ini-t-fim').textContent = iniFmtHora(t.fimProg) + ' (prog.)';
+        res.textContent = ''; res.className = 'ini-resultado';
+    } else if (t.fase === 'exc') {
+        circ.classList.add('vermelho');
+        txt.textContent = iniFmtDur(agora - t.inicio);
+        sub.textContent = '+' + iniFmtDur(agora - t.fimProg) + ' excedido · toque para terminar';
+        byId('ini-t-fim').textContent = iniFmtHora(t.fimProg) + ' (prog.)';
+        res.textContent = 'A reunião excedeu o tempo.'; res.className = 'ini-resultado mau';
+    } else {
+        const fim = t.fim;
+        const exc = fim - t.fimProg;
+        byId('ini-t-fim').textContent = iniFmtHora(fim);
+        txt.textContent = iniFmtDur(fim - t.inicio);
+        if (t.fase === 'auto') {
+            circ.classList.add('verde');
+            sub.textContent = 'Terminou no tempo exato · toque para limpar';
+            res.textContent = '✔ A reunião terminou no tempo programado.'; res.className = 'ini-resultado bom';
+            byId('ini-continuar').style.display = 'block';
+        } else if (exc > 1000) {
+            circ.classList.add('vermelho');
+            sub.textContent = 'Excedeu ' + iniFmtDur(exc) + ' · toque para nova';
+            res.textContent = '✖ A reunião excedeu o tempo em ' + iniFmtDur(exc) + '.'; res.className = 'ini-resultado mau';
+        } else {
+            circ.classList.add('verde');
+            sub.textContent = 'Terminou a tempo · toque para nova';
+            res.textContent = '✔ A reunião terminou dentro do tempo.'; res.className = 'ini-resultado bom';
+        }
+    }
+}
+
+function iniArrancarRelogio() {
+    if (iniTick) return;
+    iniTick = setInterval(() => {
+        const p = byId('reun-painel-iniciar');
+        if (p && p.style.display !== 'none') iniRender();
+    }, 500);
+}
+
+function reunAba(aba) {
+    const lista = aba === 'lista';
+    byId('reun-painel-lista').style.display = lista ? 'block' : 'none';
+    byId('reun-painel-iniciar').style.display = lista ? 'none' : 'block';
+    byId('reun-aba-lista').classList.toggle('ativa', lista);
+    byId('reun-aba-iniciar').classList.toggle('ativa', !lista);
+    if (!lista && reunSelecionando) reunSelSair();
+    if (!lista) iniRender();
 }
 
 // Evitar que os links com href="#" saltem para o topo / alterem a URL
 document.addEventListener('click', (e) => {
-    const link = e.target.closest('#dropdown-menu a, #fab-menu a');
+    const link = e.target.closest('#dropdown-menu a');
     if (link) e.preventDefault();
 });
 
@@ -825,10 +1288,6 @@ document.addEventListener('click', (e) => {
 window.addEventListener('click', (e) => {
     if (!e.target.closest('#menu-btn') && !e.target.closest('#dropdown-menu')) {
         byId('dropdown-menu').classList.remove('show');
-    }
-    if (!e.target.closest('#fab-container')) {
-        const fabMenu = byId('fab-menu');
-        if (fabMenu) fabMenu.classList.remove('show');
     }
 });
 
@@ -841,22 +1300,24 @@ function hideAllMeetingViews() {
 
 function openMeetingDetail(type) {
     byId('reunioes-main-view').style.display = 'none';
-    byId('fab-container').style.display = 'none';
     hideAllMeetingViews();
     byId(type === 'meio' ? 'detalhe-meio-view' : 'detalhe-fim-view').style.display = 'block';
     updateBackBtnVisibility();
 }
 
 function openEditMeeting(type) {
-    byId('fab-menu').classList.remove('show');
+    return; // Lite: os programas das reuniões só podem ser editados na app principal
+
     byId('reunioes-main-view').style.display = 'none';
-    byId('fab-container').style.display = 'none';
     hideAllMeetingViews();
 
     const campos = type === 'meio' ? CAMPOS_MEIO : CAMPOS_FIM;
     campos.forEach(c => {
         byId(c[1]).value = rGet(c[0], reunSemanaSel());
     });
+    if (type === 'meio') {
+        ROTULOS_PARTES.forEach(r => { byId(r[1]).value = rGet(r[0], reunSemanaSel()) || r[2]; });
+    }
 
     byId(type === 'meio' ? 'edit-meio-view' : 'edit-fim-view').style.display = 'block';
     updateBackBtnVisibility();
@@ -882,9 +1343,6 @@ function reunAtualizarSel() {
     if (bar) bar.style.display = reunSelecionando ? 'flex' : 'none';
     const cnt = byId('reun-sel-count');
     if (cnt) cnt.textContent = reunSelSet.size + (reunSelSet.size === 1 ? ' selecionada' : ' selecionadas');
-    const fab = byId('fab-container');
-    const mv = byId('reunioes-main-view');
-    if (fab && mv && mv.style.display !== 'none') fab.style.display = reunSelecionando ? 'none' : 'block';
 }
 
 function reunSelEntrar(tipo) {
@@ -947,7 +1405,6 @@ function reunIniciarGestos() {
 
 function closeMeetingDetail() {
     byId('reunioes-main-view').style.display = 'block';
-    byId('fab-container').style.display = 'block';
     hideAllMeetingViews();
     loadMeetingPreviews();
     loadDynamicAgenda();
@@ -958,7 +1415,10 @@ function saveMeeting(type) {
     const campos = type === 'meio' ? CAMPOS_MEIO : CAMPOS_FIM;
     const w = reunSemanaSel();
     campos.forEach(c => {
-        rSet(c[0], byId(c[1]).value.trim(), w);
+        let v = byId(c[1]).value.trim();
+        const rot = ROTULOS_PARTES.find(r => r[0] === c[0]);
+        if (rot && v === rot[2]) v = ''; // título por defeito não é guardado
+        rSet(c[0], v, w);
     });
     const chk = byId('aplicar-dh-' + type);
     if (chk && chk.checked) {
@@ -983,6 +1443,11 @@ function loadMeetingPreviews() {
     CAMPOS_MEIO.concat(CAMPOS_FIM).forEach(c => {
         const el = c[2] ? byId(c[2]) : null;
         if (el) el.textContent = rGet(c[0], w) || '-';
+    });
+
+    ROTULOS_PARTES.forEach(r => {
+        const el = byId(r[3]);
+        if (el) el.textContent = (rGet(r[0], w) || r[2]) + ':';
     });
 
     const diaHoraMeio = byId('det-dia-hora-meio');
@@ -1014,6 +1479,7 @@ function reunRenderSemanas() {
         const idx = semanas.indexOf(w) + 1;
         info.textContent = 'Semana ' + idx + ' · ' + nomeSemana(w) + (w === atual ? ' (esta semana)' : '');
     }
+    fotoAtualizarBotoes();
 }
 
 function reunIrSemana(w) {
@@ -1035,6 +1501,7 @@ function reunIrHoje() { reunIrSemana(semanaAtual()); }
 
 // Copiar o programa desta semana para outras semanas do mês
 function reunCopiarAbrir() {
+    return; // Lite: só leitura
     const w = reunSemanaSel();
     const outras = semanasDoMes(mesDaSemana(w)).filter(s => s !== w);
     if (!outras.length) { appAlert('Não há outras semanas neste mês.', { icone: 'ℹ️' }); return; }
@@ -1121,7 +1588,7 @@ function avisoRelatorio(hoje) {
 
 // Lembrete da cópia de segurança: só se houver dados e passar 1 semana sem cópia
 function avisoCopia(agora) {
-    const ignorar = ['jw_config', 'jw_ultima_copia', 'jw_rel_nome', 'jw_cronometro', 'jw_foto_perfil', 'jw_foto_orig', 'jw_foto_ajuste'];
+    const ignorar = ['jw_config', 'jw_ultima_copia', 'jw_rel_nome', 'jw_cronometro'];
     const temDados = backupChaves().some(k => !ignorar.includes(k) && rawGet(k) && rawGet(k) !== '[]' && rawGet(k) !== '{}');
     if (!temDados) return null;
     const ultima = new Date(rawGet('jw_ultima_copia'));
@@ -1131,6 +1598,7 @@ function avisoCopia(agora) {
 }
 
 function loadDynamicAgenda() {
+    renderFotoSemana();
     const container = byId('dynamic-agenda-container');
     if (!container) return;
 
@@ -1151,24 +1619,10 @@ function loadDynamicAgenda() {
         );
     }
 
-    if (ci.visitaSC) {
-        visitaSCDeHoje(new Date()).forEach(v => {
-            items.push(
-                '<div class="event-item"><span class="event-label">🏛️ Visita SC – ' + esc(v.rotulo) + ':</span><span>' +
-                esc(v.texto) + '</span></div>'
-            );
-        });
-    }
-
-    if (ci.revisitas) {
-        revisitas.filter(r => !r.concluido && r.datahora).forEach(rev => {
-            const dataFormatada = new Date(rev.datahora).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
-            items.push(
-                '<div class="event-item"><span class="event-label">💬 Revisita (' + esc(rev.nome) + '):</span>' +
-                '<span style="color: #2563eb; font-weight: 500;">' + esc(dataFormatada) + '</span></div>'
-            );
-        });
-    }
+    const hojeIso = hojeKey();
+    revisitas.filter(r => !r.concluido && r.datahora && r.datahora.slice(0, 10) === hojeIso).forEach(r => {
+        items.push('<div class="event-item"><span class="event-label">🔁 Revisita:</span><span>' + esc(r.nome) + ' · ' + esc(r.datahora.slice(11, 16)) + '</span></div>');
+    });
 
     if (ci.avisoRelatorio) {
         const av = avisoRelatorio(new Date());
@@ -1186,221 +1640,36 @@ function loadDynamicAgenda() {
         }
     }
 
-    // Agenda: trecho de cada item (até ao máximo escolhido), com "+N" se houver mais
-    if (ci.agenda) {
-        const AGENDA_MAX_CHARS = 70;
-        const agendaVisivel = lembretes.filter(l => l.mostrar);
-        agendaVisivel.slice(0, ci.agendaMax).forEach(l => {
-            const t = String(l.texto).replace(/\s+/g, ' ').trim();
-            const trecho = t.length > AGENDA_MAX_CHARS ? t.slice(0, AGENDA_MAX_CHARS).trim() + '…' : t;
-            items.push('<div class="event-item"><span class="event-label">📌 Agenda:</span><span>' + esc(trecho) + '</span></div>');
-        });
-        if (agendaVisivel.length > ci.agendaMax) {
-            items.push('<div class="event-item"><span class="event-label">📌 Agenda:</span><span>+' +
-                (agendaVisivel.length - ci.agendaMax) + ' na agenda</span></div>');
-        }
+    // Agenda da congregação (publicada pela app principal)
+    pubAgenda().slice(0, 3).forEach(t => {
+        const s = String(t).replace(/\s+/g, ' ').trim();
+        items.push('<div class="event-item"><span class="event-label">📢 Agenda:</span><span>' + esc(s.length > 70 ? s.slice(0, 70).trim() + '…' : s) + '</span></div>');
+    });
+    if (pubAgenda().length > 3) {
+        items.push('<div class="event-item"><span class="event-label">📢 Agenda:</span><span>+' + (pubAgenda().length - 3) + ' da congregação</span></div>');
+    }
+
+    // Agenda: itens com "Mostrar agenda" marcado (máx. 3, com "+N")
+    const agVis = lembretes.filter(l => l.mostrar);
+    agVis.slice(0, 3).forEach(l => {
+        const t = String(l.texto).replace(/\s+/g, ' ').trim();
+        items.push('<div class="event-item"><span class="event-label">📌 Agenda:</span><span>' + esc(t.length > 70 ? t.slice(0, 70).trim() + '…' : t) + '</span></div>');
+    });
+    if (agVis.length > 3) {
+        items.push('<div class="event-item"><span class="event-label">📌 Agenda:</span><span>+' + (agVis.length - 3) + ' na agenda</span></div>');
     }
 
     container.innerHTML = items.length === 0
-        ? '<div style="text-align: center; color: #64748b; padding: 12px 0; font-size: 0.95rem;">Nenhum resumo ou agenda disponível</div>'
+        ? '<div style="text-align: center; color: #64748b; padding: 12px 0; font-size: 0.95rem;">Nenhum resumo disponível</div>'
         : items.join('');
-}
-
-// ================= VISÃO GERAL (PAINEL DO MÊS) =================
-function vgLinha(rotulo, valor) {
-    return '<p><strong>' + esc(rotulo) + '</strong> ' + valor + '</p>';
-}
-
-function vgCard(icone, titulo, destino, corpo) {
-    return '<div class="card vg-card" onclick="openSection(\'' + destino + '\')">' +
-        '<div class="vg-cab"><h3>' + icone + ' ' + esc(titulo) + '</h3><span class="vg-seta">›</span></div>' + corpo + '</div>';
-}
-
-function vgVazio(txt) {
-    return '<p class="cal-hint" style="margin: 4px 0 0;">' + esc(txt) + '</p>';
-}
-
-// 1. Horas do mês
-function vgHoras(hoje, prog, des) {
-    const y = hoje.getFullYear(), m = hoje.getMonth();
-    const mesKey = y + '-' + pad2(m + 1);
-    const t = ativTotaisMes(mesKey);
-    let corpo = '';
-
-    if (!des) {
-        corpo += vgLinha('Horas feitas:', esc(fmtMinutos(t.minutos)));
-        corpo += vgLinha('Dias de campo:', String(t.dias));
-        corpo += vgVazio('Sem meta de horas (publicador). A designação define-se em Pregação.');
-        return vgCard('⏱️', 'Horas do mês', 'relatorio', corpo);
-    }
-
-    const metaMin = METAS_HORAS[des] * 60;
-    const pct = Math.min(100, Math.round(t.minutos / metaMin * 100));
-    const falta = Math.max(0, metaMin - t.minutos);
-    corpo += '<p class="vg-destaque">' + esc(fmtMinutos(t.minutos)) + ' <span>de ' + METAS_HORAS[des] + 'h (' + pct + '%)</span></p>';
-    corpo += '<div class="vg-barra"><div style="width: ' + pct + '%;"></div></div>';
-    corpo += vgLinha('Dias de campo:', String(t.dias));
-
-    if (falta === 0) {
-        corpo += vgLinha('Meta:', 'atingida 🎉');
-    } else {
-        corpo += vgLinha('Faltam:', esc(fmtMinutos(falta)));
-        const ultimo = new Date(y, m + 1, 0).getDate();
-        let restantes = 0;
-        for (let d = hoje.getDate(); d <= ultimo; d++) {
-            if (isMarked(prog, y, m, d)) restantes++;
-        }
-        if (restantes > 0) {
-            corpo += vgLinha('Por dia de pregação:', esc(fmtMinutos(Math.ceil(falta / restantes))) + ' (' + restantes + (restantes === 1 ? ' dia' : ' dias') + ' marcados até ao fim do mês)');
-        } else {
-            corpo += vgVazio('Não há dias de pregação marcados até ao fim do mês.');
-        }
-    }
-    return vgCard('⏱️', 'Horas do mês', 'relatorio', corpo);
-}
-
-// 2. Reuniões da semana
-function vgReunioes() {
-    const bloco = (titulo, dKey, hKey, presKey, campos) => {
-        const dh = formatDiaHora(rGet(dKey), rGet(hKey));
-        const partes = campos.filter(c => c[2]);
-        const feitas = partes.filter(c => rGet(c[0])).length;
-        let s = '<p class="vg-sub">' + esc(titulo) + '</p>';
-        s += vgLinha('Dia e hora:', dh ? esc(dh) : '<span class="vg-nd">por definir</span>');
-        s += vgLinha('Presidente:', rGet(presKey) ? esc(rGet(presKey)) : '<span class="vg-nd">por preencher</span>');
-        s += vgLinha('Programa:', feitas + ' de ' + partes.length + ' partes preenchidas');
-        return s;
-    };
-    return vgCard('👥', 'Reuniões da semana', 'reunioes',
-        bloco('Meio de semana', 'm_dia', 'm_hora', 'm_pres', CAMPOS_MEIO) +
-        bloco('Fim de semana', 'f_dia', 'f_hora', 'f_pres', CAMPOS_FIM));
-}
-
-// 3. Pregação
-function vgPregacao(hoje, prog, des) {
-    const y = hoje.getFullYear(), m = hoje.getMonth();
-    const marcados = countMarkedInMonth(prog, y, m);
-    let corpo = vgLinha('Designação:', des ? esc(REL_DESIG[des]) : 'Publicador');
-    if (prog.dias.length === 0 && prog.extras.length === 0) {
-        corpo += vgVazio('Ainda não criou o programa de pregação. Toque para criar.');
-        return vgCard('🗺️', 'Pregação', 'pregacao', corpo);
-    }
-    const nomes = DIAS_SEMANA.filter(d => prog.dias.includes(d.nome)).map(d => d.nome.replace('-feira', ''));
-    if (nomes.length) corpo += vgLinha('Dias da semana:', esc(nomes.join(', ')));
-    corpo += vgLinha('Dias de pregação este mês:', String(marcados));
-    if (des && marcados > 0) {
-        corpo += vgLinha('Meta por dia:', esc(fmtMinutos(Math.ceil(METAS_HORAS[des] * 60 / marcados))));
-    }
-    return vgCard('🗺️', 'Pregação', 'pregacao', corpo);
-}
-
-// 4. Estudantes e revisitas
-function vgEstudantesRevisitas(hoje) {
-    const mesKey = hoje.getFullYear() + '-' + pad2(hoje.getMonth() + 1);
-    let corpo = vgLinha('Estudantes com estudo este mês:', estudantesDoMes(mesKey) + ' de ' + estudantes.length);
-    const pend = revisitas.filter(r => !r.concluido);
-    corpo += vgLinha('Revisitas pendentes:', String(pend.length));
-    const agora = Date.now();
-    const prox = pend.filter(r => r.datahora && new Date(r.datahora).getTime() >= agora)
-        .sort((a, b) => new Date(a.datahora) - new Date(b.datahora))[0];
-    if (prox) {
-        corpo += vgLinha('Próxima:', esc(prox.nome) + ' · ' + esc(new Date(prox.datahora).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })));
-    } else if (pend.length === 0 && estudantes.length === 0) {
-        corpo += vgVazio('Ainda não registou revisitas nem estudantes.');
-    }
-    return vgCard('💬', 'Estudantes e revisitas', 'revisitas', corpo);
-}
-
-// 5. Relatório do mês (até ao dia 5, o do mês anterior)
-function vgRelatorio(hoje) {
-    let y = hoje.getFullYear(), m = hoje.getMonth();
-    if (hoje.getDate() <= 5) { m -= 1; if (m < 0) { m = 11; y -= 1; } }
-    const key = y + '-' + pad2(m + 1);
-    const rel = relatorios.find(r => r.mesKey === key);
-    let corpo = vgLinha('Mês:', esc(MESES[m] + ' ' + y));
-    if (rel) {
-        corpo += vgLinha('Estado:', '✅ Guardado' + (rel.nome ? ' (' + esc(rel.nome) + ')' : ''));
-        return vgCard('📄', 'Relatório do mês', 'relatorio', corpo);
-    }
-    corpo += vgLinha('Estado:', '⏳ Por entregar');
-    corpo += '<button type="button" class="vg-btn" onclick="event.stopPropagation(); openSection(\'relatorio\'); openRelForm();">Preencher agora</button>';
-    return vgCard('📄', 'Relatório do mês', 'relatorio', corpo);
-}
-
-// 6. Visita do S.C (só se houver programa)
-function vgVisitaSC() {
-    const g = lsGet(SC_CHAVE, {});
-    const d = (g && typeof g === 'object') ? g : {};
-    const r = d.reuniao || {}, s = d.saida || {}, f = d.refeicao || {};
-    const linhas = [];
-    const meio = formatDiaHora(r.dia, r.hora);
-    const fim = formatDiaHora(r.f_dia, r.f_hora);
-    if (meio) linhas.push(vgLinha('Meio de semana:', esc(meio)));
-    if (fim) linhas.push(vgLinha('Fim de semana:', esc(fim)));
-    let irmaos = 0;
-    ['manha', 'tarde'].forEach(p => {
-        const dp = scPeriodo(s, p);
-        SC_LINHAS_SAIDA.forEach(l => { if (dp[l.k]) irmaos += Object.keys(dp[l.k]).filter(k => dp[l.k][k]).length; });
-    });
-    if (s.hora || irmaos) {
-        linhas.push(vgLinha('Saída de campo:', esc((s.hora ? formatHoraReuniao(s.hora) : 'hora por definir') + (irmaos ? ' · ' + irmaos + ' designações' : ''))));
-    }
-    let familias = 0;
-    SC_LINHAS_REFEICAO.forEach(l => { if (f[l.k] && typeof f[l.k] === 'object') familias += Object.keys(f[l.k]).filter(k => f[l.k][k]).length; });
-    if (familias) linhas.push(vgLinha('Refeições:', familias + (familias === 1 ? ' família' : ' famílias')));
-    if (linhas.length === 0) return '';
-    return vgCard('🏛️', 'Visita do S.C', 'superintendente', linhas.join(''));
-}
-
-// 7. Agenda (próximos itens)
-function vgAgenda() {
-    const lista = lembretes.filter(l => l.mostrar);
-    let corpo = '';
-    if (lista.length === 0) {
-        corpo = vgVazio(lembretes.length ? 'Nenhum item com "Mostrar agenda" marcado.' : 'Ainda não há nada na agenda.');
-    } else {
-        lista.slice(0, 3).forEach(l => {
-            const t = String(l.texto).replace(/\s+/g, ' ').trim();
-            corpo += '<p>• ' + esc(t.length > 70 ? t.slice(0, 70).trim() + '…' : t) + '</p>';
-        });
-        if (lista.length > 3) corpo += vgVazio('+' + (lista.length - 3) + ' na agenda');
-    }
-    return vgCard('📌', 'Agenda', 'lembretes', corpo);
-}
-
-function renderVisaoGeral() {
-    const box = byId('visao-geral');
-    if (!box) return;
-    const hoje = new Date();
-    const prog = normalizeProg(lsGet('jw_meu_programa', null));
-    const des = progDesignacao();
-    const ci = config.inicio;
-
-    const mesEl = byId('vg-mes');
-    if (mesEl) mesEl.textContent = MESES[hoje.getMonth()] + ' ' + hoje.getFullYear();
-
-    box.innerHTML = [
-        vgHoras(hoje, prog, des),
-        ci.reuniao ? vgReunioes() : '',
-        vgPregacao(hoje, prog, des),
-        vgEstudantesRevisitas(hoje),
-        vgRelatorio(hoje),
-        ci.visitaSC ? vgVisitaSC() : '',
-        ci.agenda ? vgAgenda() : ''
-    ].join('');
 }
 
 // ================= REVISITAS =================
 function renderRevisitas() {
     const container = byId('lista-revisitas-container');
     if (!container) return;
-
     container.innerHTML = '';
-    if (revisitas.length === 0) {
-        container.innerHTML = '<div class="card"><p>Nenhuma revisita registada.</p></div>';
-        return;
-    }
-
+    if (revisitas.length === 0) return;
     revisitas.forEach((rev, index) => {
         const card = document.createElement('div');
         card.className = 'item-card' + (rev.concluido ? ' completed' : '');
@@ -1413,9 +1682,9 @@ function renderRevisitas() {
             '<p><strong>Texto:</strong> ' + esc(rev.texto || '-') + '</p>' +
             '<p><strong>Dia/Hora:</strong> ' + esc(quando) + '</p>' +
             (rev.nota ? '<p><strong>Nota:</strong> ' + esc(rev.nota) + '</p>' : '') +
-            '<p style="margin-top:8px;"><strong>Estado:</strong> ' + (rev.concluido ? '✅ Concluído' : '⏳ Pendente') + '</p>' +
+            '<p style="margin-top:8px;"><strong>Estado:</strong> ' + (rev.concluido ? '✅ Concluída' : '⏳ Pendente') + '</p>' +
             '<div class="item-actions">' +
-                '<button onclick="editRevisita(' + index + ')">Editar</button>' +
+                '<button onclick="openRevisitaForm(' + index + ')">Editar</button>' +
                 '<button class="btn-secondary" onclick="toggleConcluidoRevisita(' + index + ')">' + (rev.concluido ? 'Marcar Pendente' : 'Concluir') + '</button>' +
                 '<button class="btn-danger" onclick="deleteRevisita(' + index + ')">Eliminar</button>' +
             '</div>';
@@ -1425,9 +1694,7 @@ function renderRevisitas() {
 
 function openRevisitaForm(index) {
     byId('revisitas-main-view').style.display = 'none';
-    byId('estudantes-view').style.display = 'none';
     byId('revisita-form-view').style.display = 'block';
-
     if (index !== undefined && index !== null) {
         const rev = revisitas[index];
         byId('form-revisita-titulo').textContent = 'Editar Revisita';
@@ -1450,10 +1717,7 @@ function openRevisitaForm(index) {
 
 function closeRevisitaForm() {
     byId('revisita-form-view').style.display = 'none';
-    // Só voltar à lista se o ecrã de estudantes não estiver aberto
-    if (!isShown('estudantes-view')) {
-        byId('revisitas-main-view').style.display = 'block';
-    }
+    byId('revisitas-main-view').style.display = 'block';
     renderRevisitas();
     loadDynamicAgenda();
     updateBackBtnVisibility();
@@ -1472,20 +1736,10 @@ function saveRevisita(e) {
         nota: byId('rev-nota').value.trim(),
         concluido: byId('rev-concluido').checked
     };
-
-    if (id === '') {
-        revisitas.push(revData);
-    } else {
-        revisitas[Number(id)] = revData;
-    }
-
+    if (id === '') revisitas.push(revData); else revisitas[Number(id)] = revData;
     lsSet('jw_revisitas', revisitas);
-    alert('Revisita salva com sucesso!');
+    mostrarAviso('Revisita guardada.');
     closeRevisitaForm();
-}
-
-function editRevisita(index) {
-    openRevisitaForm(index);
 }
 
 function toggleConcluidoRevisita(index) {
@@ -1505,590 +1759,253 @@ function deleteRevisita(index) {
     });
 }
 
-// ================= ESTUDANTES =================
-function toggleEstudantesView() {
-    estMesKey = '';
-    byId('revisitas-main-view').style.display = 'none';
-    byId('revisita-form-view').style.display = 'none';
-    byId('estudantes-view').style.display = 'block';
-    renderEstudantes();
-    updateBackBtnVisibility();
+
+// ================= FOTO DA SEMANA =================
+// Cada semana de reunião (segunda a domingo) pode ter a sua imagem (a da apostila).
+// Fica guardada na chave jw_r_<segunda>_foto e aparece no "Resumo da Semana"
+// durante essa semana; na semana seguinte mostra a imagem da nova semana.
+const FOTO_MAX_LADO = 720;
+const FOTO_ASPECTO = 0.62; // largura / altura do enquadramento
+const FOTO_SEMANAS_GUARDAR = 8;
+
+function fotoSemanaEscolher() {
+    const inp = byId('foto-semana-input');
+    if (!inp) return;
+    inp.value = '';
+    inp.click();
 }
 
-function hideEstudantesView() {
-    byId('estudantes-view').style.display = 'none';
-    byId('estudante-form-modal').style.display = 'none';
-    if (!isShown('revisita-form-view')) {
-        byId('revisitas-main-view').style.display = 'block';
-    }
-    renderRevisitas();
-    updateBackBtnVisibility();
-}
-
-// Meses ('AAAA-MM') em que foram dirigidos estudos a cada estudante (caixinha "Estudou em ...")
-function mesAtualKey() {
-    const d = new Date();
-    return d.getFullYear() + '-' + pad2(d.getMonth() + 1);
-}
-
-function mesAtualTxt() {
-    const d = new Date();
-    return MESES[d.getMonth()] + ' ' + d.getFullYear();
-}
-
-function estudouNoMes(est, mesKey) {
-    return !!est && Array.isArray(est.meses) && est.meses.includes(mesKey);
-}
-
-// Quantos estudantes (pessoas) têm a caixinha marcada nesse mês
-function estudantesDoMes(mesKey) {
-    return estudantes.filter(e => estudouNoMes(e, mesKey)).length;
-}
-
-// Mês mostrado no ecrã Estudantes (por defeito, o mês atual)
-let estMesKey = '';
-
-function estMesAtual() {
-    return /^\d{4}-\d{2}$/.test(estMesKey) ? estMesKey : mesAtualKey();
-}
-
-function mudarMesEstudantes(delta) {
-    const p = estMesAtual().split('-').map(Number);
-    const d = new Date(p[0], p[1] - 1 + delta, 1);
-    estMesKey = d.getFullYear() + '-' + pad2(d.getMonth() + 1);
-    renderEstudantes();
-}
-
-function toggleEstudouMes(index, marcado) {
-    const est = estudantes[index];
-    if (!est) return;
-    const key = estMesAtual();
-    const meses = Array.isArray(est.meses) ? est.meses.filter(m => m !== key) : [];
-    if (marcado) meses.push(key);
-    est.meses = meses;
-    lsSet('jw_estudantes', estudantes);
-}
-
-function renderEstudantes() {
-    const container = byId('lista-estudantes-container');
-    if (!container) return;
-
-    const titulo = byId('est-mes-titulo');
-    if (titulo) {
-        const p = estMesAtual().split('-');
-        titulo.textContent = MESES[Number(p[1]) - 1] + ' ' + p[0];
-    }
-
-    container.innerHTML = '';
-    if (estudantes.length === 0) {
-        container.innerHTML = '<div class="card"><p>Nenhum estudante registado.</p></div>';
-        return;
-    }
-
-    estudantes.forEach((est, index) => {
-        const card = document.createElement('div');
-        card.className = 'item-card';
-        card.innerHTML =
-            '<h3>🎓 ' + esc(est.nome) + '</h3>' +
-            '<p><strong>Telefone:</strong> ' + esc(est.telefone || '-') + '</p>' +
-            '<p><strong>Publicação:</strong> ' + esc(est.publicacao || '-') + '</p>' +
-            '<p><strong>Lição / Capítulo:</strong> ' + esc(est.licao || '-') + '</p>' +
-            '<label class="est-check"><input type="checkbox" onchange="toggleEstudouMes(' + index + ', this.checked)"' +
-                (estudouNoMes(est, estMesAtual()) ? ' checked' : '') + '> Estudou em ' + esc(mesTextoDeKey(estMesAtual())) + '</label>' +
-            '<div class="item-actions">' +
-                '<button onclick="editEstudante(' + index + ')">Editar</button>' +
-                '<button class="btn-danger" onclick="deleteEstudante(' + index + ')">Eliminar</button>' +
-            '</div>';
-        container.appendChild(card);
-    });
-}
-
-function openEstudanteForm(index) {
-    byId('estudante-form-modal').style.display = 'flex';
-    if (index !== undefined && index !== null) {
-        const est = estudantes[index];
-        byId('form-estudante-titulo').textContent = 'Editar Estudante';
-        byId('est-id').value = index;
-        byId('est-nome').value = est.nome || '';
-        byId('est-telefone').value = est.telefone || '';
-        byId('est-publicacao').value = est.publicacao || '';
-        byId('est-licao').value = est.licao || '';
-    } else {
-        byId('form-estudante-titulo').textContent = 'Registar Estudante';
-        byId('est-id').value = '';
-        byId('est-nome').value = '';
-        byId('est-telefone').value = '';
-        byId('est-publicacao').value = '';
-        byId('est-licao').value = '';
-    }
-}
-
-function closeEstudanteForm() {
-    byId('estudante-form-modal').style.display = 'none';
-}
-
-function saveEstudante() {
-    const id = byId('est-id').value;
-    const nome = byId('est-nome').value.trim();
-    if (!nome) {
-        alert('Por favor, insira o nome do estudante.');
-        return;
-    }
-
-    const estData = {
-        nome: nome,
-        telefone: byId('est-telefone').value.trim(),
-        publicacao: byId('est-publicacao').value.trim(),
-        licao: byId('est-licao').value.trim(),
-        meses: (id !== '' && estudantes[Number(id)] && Array.isArray(estudantes[Number(id)].meses)) ? estudantes[Number(id)].meses.slice() : []
-    };
-
-    if (id === '') {
-        estudantes.push(estData);
-    } else {
-        estudantes[Number(id)] = estData;
-    }
-
-    lsSet('jw_estudantes', estudantes);
-    closeEstudanteForm();
-    renderEstudantes();
-}
-
-function editEstudante(index) {
-    openEstudanteForm(index);
-}
-
-function deleteEstudante(index) {
-    appConfirm('Deseja eliminar este estudante?', { icone: '🗑️', titulo: 'Eliminar estudante', ok: 'Eliminar', perigo: true }).then(ok => {
+function fotoSemanaRemover() {
+    const w = reunSemanaSel();
+    appConfirm('Remover a foto desta semana?', { icone: '🗑️', titulo: 'Remover foto', ok: 'Remover', perigo: true }).then(ok => {
         if (!ok) return;
-        estudantes.splice(index, 1);
-        lsSet('jw_estudantes', estudantes);
-        renderEstudantes();
+        rSet('foto', '', w); rSet('fotoorig', '', w); rSet('fotoajuste', '', w);
+        fotoAtualizarBotoes();
+        renderFotoSemana();
+        mostrarAviso('Imagem removida.');
     });
 }
 
-// ================= VISITA DO SUPERINTENDENTE DE CIRCUITO =================
-const SC_CHAVE = 'jw_visita_sc';
+function fotoAtualizarBotoes() {
+    const b = byId('foto-remover-btn');
+    const tem = !!rGet('foto', reunSemanaSel());
+    if (b) b.style.display = tem ? '' : 'none';
+    const aj = byId('foto-ajustar-btn');
+    if (aj) aj.style.display = tem ? '' : 'none';
+    const t = byId('cfg-foto-semana');
+    if (t) t.innerHTML = '<strong>Semana selecionada:</strong> ' + nomeSemana(reunSemanaSel()) + '<br><span style="font-size:.85em;opacity:.8">Escolhe a semana em Reuniões para mudar a imagem de outra semana.</span>';
+}
 
-// Grupos de campos. Cada campo: k = chave guardada, l = rótulo, tipo = 'text' (por defeito) | 'textarea'.
-// O campo k:'diahora' guarda duas chaves: dia e hora (com o prefixo p, se existir, por exemplo 'f_dia' e 'f_hora').
-const SC_GRUPOS = {
-    reuniao: {
-        titulo: 'Editar reunião',
-        alerta: 'Reunião guardada com sucesso!',
-        secoes: [
-            { bloco: 'meio', campos: [
-                { k: 'diahora', l: 'Dia e hora' },
-                { k: 'presidente', l: 'Presidente' },
-                { k: 'oracao_ini', l: 'Oração inicial' }
-            ] },
-            { bloco: 'meio', titulo: 'Tesouros da Palavra de Deus', icone: '💎', caixa: 'section-tesouros', cor: '#166534', campos: [
-                { k: 't_disc', l: 'Discurso' },
-                { k: 't_perola', l: 'Pérola Espiritual' },
-                { k: 't_leit', l: 'Leitura da Bíblia' }
-            ] },
-            { bloco: 'meio', titulo: 'Empenhe-se no Ministério', icone: '🌱', caixa: 'section-empenhese', cor: '#1e40af', campos: [
-                { k: 'emp_1', l: 'Parte 1' },
-                { k: 'emp_2', l: 'Parte 2' },
-                { k: 'emp_3', l: 'Parte 3' },
-                { k: 'emp_4', l: 'Parte 4' },
-                { k: 'emp_5', l: 'Parte 5' }
-            ] },
-            { bloco: 'meio', titulo: 'Viver como Cristão', icone: '❤️', caixa: 'section-viver', cor: '#991b1b', campos: [
-                { k: 'viv_1', l: 'Parte 1' },
-                { k: 'viv_2', l: 'Parte 2' },
-                { k: 'viv_3', l: 'Parte 3' },
-                { k: 'disc_servico', l: 'Discurso de Serviço' },
-                { k: 'disc_servico_orador', l: 'Orador' },
-                { k: 'oracao_fim', l: 'Oração final' }
-            ] },
-            { bloco: 'fim', titulo: 'Reunião Fim de Semana', icone: '🎤', caixa: 'section-discurso', cor: '#166534', campos: [
-                { k: 'diahora', p: 'f_', l: 'Dia e hora' },
-                { k: 'f_oracao_ini', l: 'Oração inicial' },
-                { k: 'f_discurso', l: 'Discurso público' },
-                { k: 'f_orador', l: 'Orador' }
-            ] },
-            { bloco: 'fim', titulo: 'Estudo de A Sentinela', icone: '📚', caixa: 'section-sentinela', cor: '#991b1b', campos: [
-                { k: 's_dirigente', l: 'Dirigente' },
-                { k: 's_disc_final', l: 'Discurso final' },
-                { k: 's_disc_final_orador', l: 'Orador' },
-                { k: 's_oracao_fim', l: 'Oração final' }
-            ] }
-        ]
-    },
-    saida: {
-        titulo: 'Editar saída de campo',
-        alerta: 'Saída de campo guardada com sucesso!',
-        cartao: '🗺️ Saída de campo',
-        secoes: [
-            { campos: [
-                { k: 'hora', l: 'Hora', tipo: 'time' },
-                { k: 'dirigente', l: 'Dirigente' }
-            ] }
-        ],
-        tabela: 'saida'
-    },
-    refeicao: {
-        titulo: 'Editar refeição',
-        alerta: 'Refeição guardada com sucesso!',
-        cartao: '🍽️ Refeição',
-        secoes: [],
-        tabela: 'refeicao'
+// Reduz a imagem escolhida (lado maior 1000 px) para a guardar como original e poder ajustar o zoom depois
+function fotoReduzir(file) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+            try {
+                const esc = Math.min(1, 1000 / Math.max(img.width, img.height));
+                const c = document.createElement('canvas');
+                c.width = Math.max(1, Math.round(img.width * esc));
+                c.height = Math.max(1, Math.round(img.height * esc));
+                const cx = c.getContext('2d');
+                cx.fillStyle = '#fff';
+                cx.fillRect(0, 0, c.width, c.height);
+                cx.drawImage(img, 0, 0, c.width, c.height);
+                resolve(c.toDataURL('image/jpeg', 0.8));
+            } catch (e) { reject(e); }
+            URL.revokeObjectURL(url);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagem')); };
+        img.src = url;
+    });
+}
+
+async function fotoSemanaEscolhida(file) {
+    if (!file) return;
+    try {
+        const dados = await fotoReduzir(file);
+        fotoAbrirEditor(dados, null, reunSemanaSel());
+    } catch (e) {
+        appAlert('Não foi possível usar essa imagem. Escolha outra foto.', { icone: '⚠️', titulo: 'Foto' });
     }
-};
-
-// Tabela "Dias e Irmãos (ãs) designados (as)" da saída de campo
-const SC_DIAS_SAIDA = [
-    { nome: 'Quarta-feira', curto: 'Quarta' },
-    { nome: 'Quinta-feira', curto: 'Quinta' },
-    { nome: 'Sexta-feira', curto: 'Sexta' },
-    { nome: 'Sábado', curto: 'Sábado' },
-    { nome: 'Domingo', curto: 'Domingo' }
-];
-const SC_LINHAS_SAIDA = [
-    { k: 'sc', l: 'Com o SC:' },
-    { k: 'esp', l: 'Com a Esp:' }
-];
-
-// Tabela das refeições (famílias que dão cada refeição, por dia)
-const SC_DIAS_REFEICAO = [
-    { nome: 'Terça-feira', curto: 'Terça' },
-    { nome: 'Quarta-feira', curto: 'Quarta' },
-    { nome: 'Quinta-feira', curto: 'Quinta' },
-    { nome: 'Sexta-feira', curto: 'Sexta' },
-    { nome: 'Sábado', curto: 'Sábado' },
-    { nome: 'Domingo', curto: 'Domingo' },
-    { nome: 'Segunda-feira', curto: 'Segunda' }
-];
-const SC_LINHAS_REFEICAO = [
-    { k: 'matabicho', l: 'Matabicho' },
-    { k: 'almoco', l: 'Almoço' },
-    { k: 'jantar', l: 'Jantar' }
-];
-
-function scTabelaRefeicaoHtml(dados, editavel) {
-    let h = '<div class="sc-tabela-wrap"><table class="sc-tabela"><thead><tr><th></th>';
-    SC_DIAS_REFEICAO.forEach(d => { h += '<th>' + esc(d.curto) + '</th>'; });
-    h += '</tr></thead><tbody>';
-    SC_LINHAS_REFEICAO.forEach(linha => {
-        const vals = (dados && dados[linha.k] && typeof dados[linha.k] === 'object') ? dados[linha.k] : {};
-        h += '<tr><th>' + esc(linha.l) + '</th>';
-        SC_DIAS_REFEICAO.forEach((d, i) => {
-            if (editavel) {
-                h += '<td><input type="text" id="sc-r-' + linha.k + '-' + i + '" placeholder="-"></td>';
-            } else {
-                h += '<td>' + (vals[d.nome] ? esc(vals[d.nome]) : '-') + '</td>';
-            }
-        });
-        h += '</tr>';
-    });
-    return h + '</tbody></table></div>';
 }
 
-function scRefeicaoTemDados(dados) {
-    if (!dados) return false;
-    return SC_LINHAS_REFEICAO.some(l => dados[l.k] && typeof dados[l.k] === 'object' && SC_DIAS_REFEICAO.some(d => dados[l.k][d.nome]));
+// Reabre o editor de zoom com a foto desta semana (usa o original guardado)
+function fotoSemanaAjustar() {
+    const w = reunSemanaSel();
+    const atual = rGet('foto', w);
+    if (!atual) { fotoSemanaEscolher(); return; }
+    const orig = rGet('fotoorig', w);
+    let aj = null;
+    try { aj = JSON.parse(rGet('fotoajuste', w) || 'null'); } catch (e) { aj = null; }
+    fotoAbrirEditor(orig || atual, orig ? aj : null, w);
 }
 
-const SC_PERIODOS = [
-    { k: 'manha', l: 'Manhã' },
-    { k: 'tarde', l: 'Tarde' }
-];
-
-// Dados de um período (aceita o formato antigo, em que sc/esp estavam na raiz = manhã)
-function scPeriodo(dados, per) {
-    if (!dados || typeof dados !== 'object') return {};
-    const p = dados[per];
-    if (p && typeof p === 'object') return p;
-    if (per === 'manha' && (dados.sc || dados.esp)) return { sc: dados.sc, esp: dados.esp };
-    return {};
+function fotoAbrirEditor(fonte, ajuste, semana) {
+    const img = new Image();
+    img.onload = () => fotoMontarEditor(img, fonte, ajuste, semana);
+    img.onerror = () => appAlert('Não foi possível abrir a foto.', { icone: '⚠️' });
+    img.src = fonte;
 }
 
-function scTabelaSaidaHtml(dados, editavel, per) {
-    const dp = scPeriodo(dados, per);
-    let h = '<div class="sc-tabela-wrap"><table class="sc-tabela"><thead><tr><th></th>';
-    SC_DIAS_SAIDA.forEach(d => { h += '<th>' + esc(d.curto) + '</th>'; });
-    h += '</tr></thead><tbody>';
-    SC_LINHAS_SAIDA.forEach(linha => {
-        const vals = (dp[linha.k] && typeof dp[linha.k] === 'object') ? dp[linha.k] : {};
-        h += '<tr><th>' + esc(linha.l) + '</th>';
-        SC_DIAS_SAIDA.forEach((d, i) => {
-            if (editavel) {
-                h += '<td><input type="text" id="sc-t-' + per + '-' + linha.k + '-' + i + '" placeholder="-"></td>';
-            } else {
-                h += '<td>' + (vals[d.nome] ? esc(vals[d.nome]) : '-') + '</td>';
-            }
-        });
-        h += '</tr>';
-    });
-    return h + '</tbody></table></div>';
-}
-
-function scSaidaTemDados(dados) {
-    if (!dados) return false;
-    if (dados.hora || dados.dirigente) return true;
-    return SC_PERIODOS.some(p => {
-        const dp = scPeriodo(dados, p.k);
-        return SC_LINHAS_SAIDA.some(l => dp[l.k] && SC_DIAS_SAIDA.some(d => dp[l.k][d.nome]));
-    });
-}
-
-const SC_VISTAS = ['sc-lista-view', 'sc-opcoes-view', 'sc-form-view'];
-
-let scDados = {};
-let scGrupo = '';
-
-function scMostrar(id) {
-    SC_VISTAS.forEach(v => {
-        const el = byId(v);
-        if (el) el.style.display = (v === id) ? 'block' : 'none';
-    });
-    const main = byId('app-container');
-    if (main) main.scrollTop = 0;
-}
-
-function scValor(dados, campo) {
-    if (campo.k === 'diahora') {
-        const p = campo.p || '';
-        return formatDiaHora(dados[p + 'dia'] || '', dados[p + 'hora'] || '');
+// Editor: mover (1 dedo), zoom (pinça, slider ou +/−); enquadramento 4:3 igual ao do Resumo
+function fotoMontarEditor(img, fonte, ajusteInicial, semana) {
+    if (byId('foto-editor')) return;
+    // enquadramento vertical (como o ecrã do telemóvel), pois a imagem serve de fundo
+    const VW = Math.max(120, Math.min(240, Math.floor(window.innerWidth - 80), Math.floor((window.innerHeight - 330) * FOTO_ASPECTO)));
+    const VH = Math.round(VW / FOTO_ASPECTO);
+    const base = Math.max(VW / img.naturalWidth, VH / img.naturalHeight);
+    const ZMAX = 4;
+    let z = 1, ox = 0, oy = 0;
+    if (ajusteInicial && typeof ajusteInicial === 'object') {
+        z = Math.min(ZMAX, Math.max(1, Number(ajusteInicial.z) || 1));
+        ox = (Number(ajusteInicial.x) || 0) * VW;
+        oy = (Number(ajusteInicial.y) || 0) * VW;
     }
-    return dados[campo.k] || '';
-}
 
-function scSecaoTemDados(dados, secao) {
-    return secao.campos.some(c => scValor(dados, c) !== '');
-}
+    const fundo = document.createElement('div');
+    fundo.className = 'app-dialog-fundo';
+    fundo.id = 'foto-editor';
+    const caixa = document.createElement('div');
+    caixa.className = 'app-dialog foto-editor';
+    caixa.innerHTML =
+        '<h4>Ajustar imagem de fundo</h4>' +
+        '<p>Arraste para mover e use o zoom para aproximar.</p>' +
+        '<div class="foto-visor retang" style="width:' + VW + 'px;height:' + VH + 'px"><canvas width="' + VW * 2 + '" height="' + VH * 2 + '" style="width:' + VW + 'px;height:' + VH + 'px"></canvas></div>' +
+        '<div class="foto-zoom"><button type="button" data-z="-">−</button><input type="range" min="100" max="' + ZMAX * 100 + '" value="100" step="1" aria-label="Zoom"><button type="button" data-z="+">+</button></div>' +
+        '<div class="app-dialog-botoes"><button type="button" class="app-dialog-cancelar" data-a="cancel">Cancelar</button><button type="button" class="app-dialog-ok" data-a="ok">Guardar</button></div>' +
+        '<button type="button" class="perfil-fechar" data-a="reset" style="margin-top:8px;width:100%">Repor enquadramento</button>';
+    fundo.appendChild(caixa);
+    document.body.appendChild(fundo);
 
-function scLinhaHtml(dados, campo) {
-    const valor = scValor(dados, campo);
-    return '<p><strong>' + esc(campo.l) + ':</strong> ' +
-        (valor ? esc(valor).replace(/\n/g, '<br>') : '-') + '</p>';
-}
+    const cv = caixa.querySelector('canvas');
+    const visor = caixa.querySelector('.foto-visor');
+    const slider = caixa.querySelector('input[type=range]');
 
-// Cartão com as secções (só as que têm dados) de um grupo/bloco
-function scCartaoHtml(titulo, secoes, dados) {
-    const comDados = secoes.filter(s => scSecaoTemDados(dados, s));
-    if (comDados.length === 0) return '';
+    function limitar() {
+        const s = base * z;
+        const maxX = Math.max(0, (img.naturalWidth * s - VW) / 2);
+        const maxY = Math.max(0, (img.naturalHeight * s - VH) / 2);
+        ox = Math.min(maxX, Math.max(-maxX, ox));
+        oy = Math.min(maxY, Math.max(-maxY, oy));
+    }
+    function desenhar(ctx, largura) {
+        const k = largura / VW, altura = VH * k, s = base * z * k;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, largura, altura);
+        const w = img.naturalWidth * s, h = img.naturalHeight * s;
+        ctx.drawImage(img, largura / 2 + ox * k - w / 2, altura / 2 + oy * k - h / 2, w, h);
+    }
+    function render() {
+        limitar();
+        desenhar(cv.getContext('2d'), VW * 2);
+        slider.value = String(Math.round(z * 100));
+    }
+    function definirZoom(nz) { z = Math.min(ZMAX, Math.max(1, nz)); render(); }
 
-    let html = '<div class="card sc-card"><h3>' + esc(titulo) + '</h3>';
-    comDados.forEach(s => {
-        const linhas = s.campos.map(c => scLinhaHtml(dados, c)).join('');
-        if (s.titulo) {
-            html += '<div class="section-box ' + s.caixa + '"><h4>' + s.icone + ' ' + esc(s.titulo) + '</h4>' + linhas + '</div>';
+    const ptr = new Map();
+    let dist0 = 0, z0 = 1;
+    visor.style.touchAction = 'none';
+    visor.addEventListener('pointerdown', e => {
+        if (visor.setPointerCapture) visor.setPointerCapture(e.pointerId);
+        ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (ptr.size === 2) {
+            const [a, b] = Array.from(ptr.values());
+            dist0 = Math.hypot(a.x - b.x, a.y - b.y); z0 = z;
+        }
+    });
+    visor.addEventListener('pointermove', e => {
+        if (!ptr.has(e.pointerId)) return;
+        const ant = ptr.get(e.pointerId);
+        if (ptr.size === 1) {
+            ox += e.clientX - ant.x; oy += e.clientY - ant.y;
+            ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            render();
         } else {
-            html += linhas;
+            ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            const [a, b] = Array.from(ptr.values());
+            const d = Math.hypot(a.x - b.x, a.y - b.y);
+            if (dist0 > 0) definirZoom(z0 * d / dist0);
         }
     });
-    return html + '</div>';
-}
+    const solta = e => { ptr.delete(e.pointerId); dist0 = 0; };
+    visor.addEventListener('pointerup', solta);
+    visor.addEventListener('pointercancel', solta);
+    visor.addEventListener('wheel', e => { e.preventDefault(); definirZoom(z * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
+    slider.addEventListener('input', () => definirZoom(Number(slider.value) / 100));
 
-// Ecrã "Programa da Visita": mostra o que foi guardado
-function renderVisitaSC() {
-    const box = byId('sc-resultado');
-    if (!box) return;
-
-    const reuniao = scDados.reuniao || {};
-    const secReuniao = SC_GRUPOS.reuniao.secoes;
-
-    let html = '';
-    html += scCartaoHtml('👥 Reunião do Meio de Semana', secReuniao.filter(s => s.bloco === 'meio'), reuniao);
-    html += scCartaoHtml('👥 Reunião de Fim de Semana', secReuniao.filter(s => s.bloco === 'fim'), reuniao);
-    if (scSaidaTemDados(scDados.saida)) {
-        const sd = scDados.saida;
-        html += '<div class="card sc-card"><h3>' + SC_GRUPOS.saida.cartao + '</h3>' +
-            '<p><strong>Hora:</strong> ' + (sd.hora ? esc(formatHoraReuniao(sd.hora)) : '-') + '</p>' +
-            '<p><strong>Dirigente:</strong> ' + (sd.dirigente ? esc(sd.dirigente) : '-') + '</p>' +
-            SC_PERIODOS.map(p =>
-                '<h4 class="sc-sec-titulo">Dias e Irmãos (ãs) designados (as) – ' + p.l + '</h4>' +
-                scTabelaSaidaHtml(sd, false, p.k)).join('') + '</div>';
-    }
-    if (scRefeicaoTemDados(scDados.refeicao)) {
-        html += '<div class="card sc-card"><h3>' + SC_GRUPOS.refeicao.cartao + '</h3>' +
-            '<h4 class="sc-sec-titulo">Famílias que dão a refeição</h4>' +
-            scTabelaRefeicaoHtml(scDados.refeicao, false) + '</div>';
-    }
-
-    if (!html) {
-        html = '<div class="card">' +
-            '<p>Ainda não foi criado o programa da visita.</p>' +
-            '<p class="cal-hint">Toque em + para começar.</p>' +
-            '</div>';
-    }
-    box.innerHTML = html;
-}
-
-// Abre o ecrã (chamado ao abrir "Visita do S.C")
-function loadVisitaSC() {
-    const guardado = lsGet(SC_CHAVE, {});
-    scDados = (guardado && typeof guardado === 'object') ? guardado : {};
-    scGrupo = '';
-    scMostrar('sc-lista-view');
-    renderVisitaSC();
-    updateBackBtnVisibility();
-}
-
-// Ao sair do ecrã: volta a deixar a lista como vista inicial
-function resetVisitaSC() {
-    scGrupo = '';
-    scMostrar('sc-lista-view');
-}
-
-// Botão "+": ecrã com as opções
-function openScOpcoes() {
-    scGrupo = '';
-    scMostrar('sc-opcoes-view');
-    updateBackBtnVisibility();
-}
-
-function closeScOpcoes() {
-    scMostrar('sc-lista-view');
-    renderVisitaSC();
-    updateBackBtnVisibility();
-}
-
-function scFormHtml(grupo) {
-    const dias = DIAS_SEMANA.map(d => '<option value="' + d.nome + '">' + d.nome + '</option>').join('');
-    let html = '';
-
-    SC_GRUPOS[grupo].secoes.forEach(sec => {
-        if (sec.titulo) {
-            html += '<h4 class="sc-sec-titulo" style="color:' + sec.cor + ';">- ' + esc(sec.titulo) + ' -</h4>';
-        }
-        sec.campos.forEach(c => {
-            html += '<label>' + esc(c.l) + ':</label>';
-            if (c.k === 'diahora') {
-                const p = c.p || '';
-                html += '<div class="dia-hora-row">' +
-                    '<select id="sc-f-' + p + 'dia"><option value="">Dia da semana</option>' + dias + '</select>' +
-                    '<input type="time" id="sc-f-' + p + 'hora">' +
-                    '</div>';
-            } else if (c.tipo === 'time') {
-                html += '<input type="time" id="sc-f-' + c.k + '">';
-            } else if (c.tipo === 'textarea') {
-                html += '<textarea id="sc-f-' + c.k + '" placeholder="' + esc(c.l) + '..."></textarea>';
-            } else {
-                html += '<input type="text" id="sc-f-' + c.k + '" placeholder="' + esc(c.l) + '...">';
+    const fechar = () => { if (fundo.parentNode) fundo.parentNode.removeChild(fundo); };
+    caixa.addEventListener('click', e => {
+        const t = e.target;
+        const zz = t.getAttribute && t.getAttribute('data-z');
+        if (zz) { definirZoom(z + (zz === '+' ? 0.25 : -0.25)); return; }
+        const a = t.getAttribute && t.getAttribute('data-a');
+        if (a === 'cancel') fechar();
+        else if (a === 'reset') { z = 1; ox = 0; oy = 0; render(); }
+        else if (a === 'ok') {
+            try {
+                const out = document.createElement('canvas');
+                out.width = 600; out.height = Math.round(600 / FOTO_ASPECTO);
+                limitar();
+                desenhar(out.getContext('2d'), 720);
+                LS.setItem(rKey('foto', semana), out.toDataURL('image/jpeg', 0.75));
+                if (fonte !== rGet('fotoorig', semana)) LS.setItem(rKey('fotoorig', semana), fonte);
+                LS.setItem(rKey('fotoajuste', semana), JSON.stringify({ z: z, x: ox / VW, y: oy / VW }));
+                fechar();
+                fotoAtualizarBotoes();
+                renderFotoSemana();
+                mostrarAviso('Imagem de fundo guardada.');
+            } catch (er) {
+                appAlert('Não foi possível guardar a foto (armazenamento cheio?).', { icone: '⚠️' });
             }
-        });
-    });
-    if (SC_GRUPOS[grupo].tabela === 'refeicao') {
-        html += '<h4 class="sc-sec-titulo" style="color:#1e3a8a;">- Famílias que dão a refeição -</h4>' +
-            scTabelaRefeicaoHtml(null, true);
-    } else if (SC_GRUPOS[grupo].tabela === 'saida') {
-        SC_PERIODOS.forEach(p => {
-            html += '<h4 class="sc-sec-titulo" style="color:#1e3a8a;">- Dias e Irmãos (ãs) designados (as) ' + p.l + ' -</h4>' +
-                scTabelaSaidaHtml(null, true, p.k);
-        });
-    }
-    return html;
-}
-
-// Abre um dos formulários, já preenchido com o que estiver guardado
-function openScForm(grupo) {
-    if (!SC_GRUPOS[grupo]) return;
-    scGrupo = grupo;
-    const dados = scDados[grupo] || {};
-
-    byId('sc-form-titulo').textContent = SC_GRUPOS[grupo].titulo;
-    byId('sc-form-campos').innerHTML = scFormHtml(grupo);
-
-    SC_GRUPOS[grupo].secoes.forEach(sec => sec.campos.forEach(c => {
-        if (c.k === 'diahora') {
-            const p = c.p || '';
-            byId('sc-f-' + p + 'dia').value = dados[p + 'dia'] || '';
-            byId('sc-f-' + p + 'hora').value = dados[p + 'hora'] || '';
-        } else {
-            byId('sc-f-' + c.k).value = dados[c.k] || '';
-        }
-    }));
-
-    if (SC_GRUPOS[grupo].tabela === 'refeicao') {
-        SC_LINHAS_REFEICAO.forEach(l => SC_DIAS_REFEICAO.forEach((d, i) => {
-            const v = dados[l.k] && typeof dados[l.k] === 'object' ? dados[l.k][d.nome] : '';
-            byId('sc-r-' + l.k + '-' + i).value = v || '';
-        }));
-    } else if (SC_GRUPOS[grupo].tabela === 'saida') {
-        SC_PERIODOS.forEach(p => {
-            const dp = scPeriodo(dados, p.k);
-            SC_LINHAS_SAIDA.forEach(l => SC_DIAS_SAIDA.forEach((d, i) => {
-                const v = dp[l.k] && typeof dp[l.k] === 'object' ? dp[l.k][d.nome] : '';
-                byId('sc-t-' + p.k + '-' + l.k + '-' + i).value = v || '';
-            }));
-        });
-    }
-
-    scMostrar('sc-form-view');
-    updateBackBtnVisibility();
-}
-
-function saveScForm() {
-    const grupo = SC_GRUPOS[scGrupo];
-    if (!grupo) return;
-
-    const novo = {};
-    grupo.secoes.forEach(sec => sec.campos.forEach(c => {
-        if (c.k === 'diahora') {
-            const p = c.p || '';
-            novo[p + 'dia'] = byId('sc-f-' + p + 'dia').value;
-            novo[p + 'hora'] = byId('sc-f-' + p + 'hora').value;
-        } else {
-            novo[c.k] = byId('sc-f-' + c.k).value.trim();
-        }
-    }));
-
-    if (grupo.tabela === 'refeicao') {
-        SC_LINHAS_REFEICAO.forEach(l => {
-            novo[l.k] = {};
-            SC_DIAS_REFEICAO.forEach((d, i) => {
-                novo[l.k][d.nome] = byId('sc-r-' + l.k + '-' + i).value.trim();
-            });
-        });
-    } else if (grupo.tabela === 'saida') {
-        SC_PERIODOS.forEach(p => {
-            novo[p.k] = {};
-            SC_LINHAS_SAIDA.forEach(l => {
-                novo[p.k][l.k] = {};
-                SC_DIAS_SAIDA.forEach((d, i) => {
-                    novo[p.k][l.k][d.nome] = byId('sc-t-' + p.k + '-' + l.k + '-' + i).value.trim();
-                });
-            });
-        });
-    }
-
-    scDados[scGrupo] = novo;
-    lsSet(SC_CHAVE, scDados);
-    alert(grupo.alerta);
-
-    scGrupo = '';
-    scMostrar('sc-lista-view');
-    renderVisitaSC();
-    updateBackBtnVisibility();
-}
-
-// Reuniões da visita do SC que acontecem hoje (saída de campo e refeições não aparecem no Início)
-const SC_AGENDA = [
-    { grupo: 'reuniao', dia: 'dia', hora: 'hora', rotulo: 'Meio de semana' },
-    { grupo: 'reuniao', dia: 'f_dia', hora: 'f_hora', rotulo: 'Fim de semana' }
-];
-
-function visitaSCDeHoje(hoje) {
-    const guardado = lsGet(SC_CHAVE, {});
-    const dados = (guardado && typeof guardado === 'object') ? guardado : {};
-    const hojeIdx = (hoje.getDay() + 6) % 7;
-    const lista = [];
-
-    SC_AGENDA.forEach(item => {
-        const grupo = dados[item.grupo] || {};
-        const dia = grupo[item.dia] || '';
-        const idx = DIAS_SEMANA.findIndex(d => d.nome === dia);
-        if (idx === hojeIdx) {
-            lista.push({ rotulo: item.rotulo, hora: grupo[item.hora] || '', texto: formatDiaHora(dia, grupo[item.hora]) });
         }
     });
+    fundo.addEventListener('click', e => { if (e.target === fundo) fechar(); });
+    render();
+}
 
-    // Por ordem da hora (sem hora no fim)
-    lista.sort((a, b) => (a.hora || '99:99').localeCompare(b.hora || '99:99'));
-    return lista;
+// (A imagem já não aparece dentro do Resumo; só como fundo do ecrã inicial)
+function renderFotoSemana() {
+    fotoAplicarFundo();
+}
+
+// Fundo do ecrã inicial = imagem (original) da semana em curso
+function fotoAplicarFundo() {
+    const f = byId('inicio-fundo');
+    if (!f) return;
+    const w = semanaAtual();
+    // a imagem escolhida pelo utilizador tem prioridade; senão, a publicada pela app principal
+    const src = rGet('foto', w) || rGet('fotoorig', w) || rGet('pubfoto', w);
+    const ok = src && src.indexOf('data:image/') === 0 && config.aparencia.fundoFoto;
+    if (ok) {
+        const s = JSON.stringify(src).slice(1, -1);
+        f.style.backgroundImage = 'url("' + s + '")';
+    } else {
+        f.style.backgroundImage = '';
+    }
+    document.body.classList.toggle('tem-fundo-foto', !!ok);
+}
+
+// Apaga fotos de semanas antigas (guarda só as últimas semanas) para poupar espaço
+function fotoLimparAntigas() {
+    try {
+        const limite = new Date(dataDeIso(semanaAtual()).getTime() - FOTO_SEMANAS_GUARDAR * 7 * 86400000);
+        const lim = limite.getFullYear() + '-' + String(limite.getMonth() + 1).padStart(2, '0') + '-' + String(limite.getDate()).padStart(2, '0');
+        const apagar = [];
+        for (let i = 0; i < LS.length; i++) {
+            const k = LS.key(i);
+            const m = k && /^jw_r_(\d{4}-\d{2}-\d{2})_(?:foto|pubfoto)(?:orig|ajuste)?$/.exec(k);
+            if (m && m[1] < lim) apagar.push(k);
+        }
+        apagar.forEach(k => LS.removeItem(k));
+    } catch (e) { /* ignorar */ }
+}
+
+// Estudos dirigidos no mês: se houver estudantes registados, conta os marcados "Estudou em ..."; senão soma os estudos das atividades
+function estudantesDoMes(mesKey) {
+    if (estudantes.length > 0) return estudantes.filter(e => estudouNoMes(e, mesKey)).length;
+    return atividades.filter(a => a.data && a.data.slice(0, 7) === mesKey)
+        .reduce((s, a) => s + (a.estudos || 0), 0);
 }
 
 // ================= RELATÓRIO DE CAMPO =================
@@ -2247,8 +2164,7 @@ function renderAtividades() {
 
     const lista = atividades.filter(a => a.data && (a.minutos || a.estudos));
     if (lista.length === 0) {
-        box.innerHTML = '<div class="card"><p>Ainda não registou nenhuma atividade de campo.</p>' +
-            '<p class="cal-hint">Toque em + e escolha "Atividade de campo", ou guarde o cronómetro.</p></div>';
+        box.innerHTML = '';
         return;
     }
 
@@ -2262,7 +2178,7 @@ function renderAtividades() {
         const t = ativTotaisMes(k);
         let h = '<div class="item-card"><h3>📅 ' + esc(mesTextoDeKey(k)) + '</h3>' +
             '<p><strong>Total de horas:</strong> ' + esc(fmtMinutos(t.minutos)) + '</p>' +
-            '<p><strong>Estudantes com estudo dirigido:</strong> ' + estudantesDoMes(k) + '</p>' +
+            '<p><strong>Estudos dirigidos:</strong> ' + estudantesDoMes(k) + '</p>' +
             '<p><strong>Dias de campo:</strong> ' + t.dias + '</p>' +
             '<h4 class="rel-sec-titulo">Dias</h4>';
         meses[k].sort((x, y) => y.data.localeCompare(x.data)).forEach(a => {
@@ -2464,8 +2380,7 @@ function renderRelatorios() {
     if (!box) return;
 
     if (relatorios.length === 0) {
-        box.innerHTML = '<div class="card"><p>Ainda não foi preenchido nenhum relatório.</p>' +
-            '<p class="cal-hint">Toque em + e escolha "Relatório de campo".</p></div>';
+        box.innerHTML = '';
         return;
     }
 
@@ -2501,7 +2416,7 @@ function openRelAdd() {
 function relTotaisDoForm() {
     const mesKey = byId('rel-mes').value;
     const t = ativTotaisMes(mesKey);
-    // Estudos dirigidos = nº de estudantes com a caixinha marcada nesse mês (ecrã Estudantes)
+    // Estudos dirigidos = soma dos estudos registados nas atividades do mês
     t.estudantes = estudantesDoMes(mesKey);
     return t;
 }
@@ -2542,9 +2457,9 @@ function relAutoPreencher() {
 
     byId('rel-auto-hint').textContent = (t.dias > 0 || t.estudantes > 0)
         ? 'Preenchido automaticamente para ' + mesTextoDeKey(mesKey) + ': ' + fmtMinutos(t.minutos) + ' em ' + t.dias +
-          (t.dias === 1 ? ' dia' : ' dias') + ' de campo; ' + t.estudantes + (t.estudantes === 1 ? ' estudante' : ' estudantes') +
-          ' com estudo dirigido. Pode corrigir.'
-        : 'Não há atividades de campo nem estudantes marcados neste mês.';
+          (t.dias === 1 ? ' dia' : ' dias') + ' de campo; ' + t.estudantes + (t.estudantes === 1 ? ' estudo' : ' estudos') +
+          ' dirigidos. Pode corrigir.'
+        : 'Não há atividades de campo neste mês.';
 }
 
 function openRelForm() {
@@ -2676,280 +2591,9 @@ function deleteRelatorio() {
     });
 }
 
-// ================= FOTO DE PERFIL =================
-const FOTO_CHAVE = 'jw_foto_perfil';
-
-function iniciaisDoNome(nome) {
-    const p = String(nome || '').trim().split(/\s+/).filter(Boolean);
-    if (!p.length) return '';
-    const a = p[0].charAt(0), b = p.length > 1 ? p[p.length - 1].charAt(0) : '';
-    return (a + b).toUpperCase();
-}
-
-const AVATAR_ICONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>';
-
-// Mostra a foto (ou as iniciais, ou um ícone) num elemento .avatar
-function pintarAvatar(el) {
-    if (!el) return;
-    const foto = rawGet(FOTO_CHAVE);
-    el.textContent = '';
-    if (foto) {
-        const img = document.createElement('img');
-        img.src = foto;
-        img.alt = 'Foto de perfil';
-        el.appendChild(img);
-    } else {
-        const ini = iniciaisDoNome(lsGet(REL_NOME_CHAVE, ''));
-        if (ini) el.textContent = ini; else el.innerHTML = AVATAR_ICONE;
-    }
-}
-
-function atualizarAvatar() {
-    pintarAvatar(byId('perfil-avatar'));
-    pintarAvatar(byId('cfg-avatar'));
-    pintarAvatar(byId('perfil-dialog-avatar'));
-    const rm = byId('cfg-foto-remover');
-    if (rm) rm.style.display = rawGet(FOTO_CHAVE) ? '' : 'none';
-    const aj = byId('cfg-foto-ajustar');
-    if (aj) aj.style.display = rawGet(FOTO_CHAVE) ? '' : 'none';
-}
-
-// Reduz a foto (máx. 800 px no lado maior) para guardar o original e poder ajustar depois
-function processarFoto(ficheiro) {
-    return new Promise((resolve, reject) => {
-        const url = URL.createObjectURL(ficheiro);
-        const img = new Image();
-        img.onload = () => {
-            try {
-                const f = Math.min(1, 800 / Math.max(img.naturalWidth, img.naturalHeight));
-                const cv = document.createElement('canvas');
-                cv.width = Math.max(1, Math.round(img.naturalWidth * f));
-                cv.height = Math.max(1, Math.round(img.naturalHeight * f));
-                const ctx = cv.getContext('2d');
-                ctx.fillStyle = '#fff';
-                ctx.fillRect(0, 0, cv.width, cv.height);
-                ctx.drawImage(img, 0, 0, cv.width, cv.height);
-                URL.revokeObjectURL(url);
-                resolve(cv.toDataURL('image/jpeg', 0.88));
-            } catch (e) { URL.revokeObjectURL(url); reject(e); }
-        };
-        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagem inválida')); };
-        img.src = url;
-    });
-}
-
-// ----- Editor de zoom e enquadramento -----
-const FOTO_ORIG = 'jw_foto_orig';
-const FOTO_AJUSTE = 'jw_foto_ajuste';
-
-function abrirAjusteFoto(fonte, ajuste) {
-    const img = new Image();
-    img.onload = () => montarEditorFoto(img, fonte, ajuste);
-    img.onerror = () => appAlert('Não foi possível abrir a foto.', { icone: '⚠️' });
-    img.src = fonte;
-}
-
-function montarEditorFoto(img, fonte, ajusteInicial) {
-    if (byId('foto-editor')) return;
-    const V = Math.min(260, Math.floor(window.innerWidth - 80));
-    const base = V / Math.min(img.naturalWidth, img.naturalHeight);
-    const ZMAX = 4;
-    let z = 1, ox = 0, oy = 0; // ox, oy: deslocamento do centro da imagem, em px do visor
-    if (ajusteInicial && typeof ajusteInicial === 'object') {
-        z = Math.min(ZMAX, Math.max(1, Number(ajusteInicial.z) || 1));
-        ox = (Number(ajusteInicial.x) || 0) * V;
-        oy = (Number(ajusteInicial.y) || 0) * V;
-    }
-
-    const fundo = document.createElement('div');
-    fundo.className = 'app-dialog-fundo';
-    fundo.id = 'foto-editor';
-    const caixa = document.createElement('div');
-    caixa.className = 'app-dialog foto-editor';
-    caixa.innerHTML =
-        '<h4>Ajustar foto</h4>' +
-        '<p>Arraste para mover e use o zoom para aproximar.</p>' +
-        '<div class="foto-visor" style="width:' + V + 'px;height:' + V + 'px"><canvas width="' + V * 2 + '" height="' + V * 2 + '" style="width:' + V + 'px;height:' + V + 'px"></canvas></div>' +
-        '<div class="foto-zoom"><button type="button" data-z="-">−</button><input type="range" min="100" max="' + ZMAX * 100 + '" value="100" step="1" aria-label="Zoom"><button type="button" data-z="+">+</button></div>' +
-        '<div class="app-dialog-botoes"><button type="button" class="app-dialog-cancelar" data-a="cancel">Cancelar</button><button type="button" class="app-dialog-ok" data-a="ok">Guardar</button></div>' +
-        '<button type="button" class="perfil-fechar" data-a="reset" style="margin-top:8px;width:100%">Repor enquadramento</button>';
-    fundo.appendChild(caixa);
-    document.body.appendChild(fundo);
-
-    const cv = caixa.querySelector('canvas');
-    const visor = caixa.querySelector('.foto-visor');
-    const slider = caixa.querySelector('input[type=range]');
-
-    function limitar() {
-        const s = base * z;
-        const maxX = Math.max(0, (img.naturalWidth * s - V) / 2);
-        const maxY = Math.max(0, (img.naturalHeight * s - V) / 2);
-        ox = Math.min(maxX, Math.max(-maxX, ox));
-        oy = Math.min(maxY, Math.max(-maxY, oy));
-    }
-    function desenhar(ctx, tam) {
-        const k = tam / V, s = base * z * k;
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(0, 0, tam, tam);
-        const w = img.naturalWidth * s, h = img.naturalHeight * s;
-        ctx.drawImage(img, tam / 2 + ox * k - w / 2, tam / 2 + oy * k - h / 2, w, h);
-    }
-    function render() {
-        limitar();
-        desenhar(cv.getContext('2d'), V * 2);
-        slider.value = String(Math.round(z * 100));
-    }
-    function definirZoom(nz) {
-        z = Math.min(ZMAX, Math.max(1, nz));
-        render();
-    }
-
-    // Arrastar (1 dedo) e pinça (2 dedos)
-    const ptr = new Map();
-    let dist0 = 0, z0 = 1;
-    visor.style.touchAction = 'none';
-    visor.addEventListener('pointerdown', e => {
-        visor.setPointerCapture && visor.setPointerCapture(e.pointerId);
-        ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (ptr.size === 2) {
-            const [a, b] = Array.from(ptr.values());
-            dist0 = Math.hypot(a.x - b.x, a.y - b.y); z0 = z;
-        }
-    });
-    visor.addEventListener('pointermove', e => {
-        if (!ptr.has(e.pointerId)) return;
-        const ant = ptr.get(e.pointerId);
-        if (ptr.size === 1) {
-            ox += e.clientX - ant.x; oy += e.clientY - ant.y;
-            ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
-            render();
-        } else {
-            ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
-            const [a, b] = Array.from(ptr.values());
-            const d = Math.hypot(a.x - b.x, a.y - b.y);
-            if (dist0 > 0) definirZoom(z0 * d / dist0);
-        }
-    });
-    const solta = e => { ptr.delete(e.pointerId); dist0 = 0; };
-    visor.addEventListener('pointerup', solta);
-    visor.addEventListener('pointercancel', solta);
-    visor.addEventListener('wheel', e => { e.preventDefault(); definirZoom(z * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
-    slider.addEventListener('input', () => definirZoom(Number(slider.value) / 100));
-
-    const fechar = () => { if (fundo.parentNode) fundo.parentNode.removeChild(fundo); };
-    caixa.addEventListener('click', e => {
-        const t = e.target;
-        const zz = t.getAttribute && t.getAttribute('data-z');
-        if (zz) { definirZoom(z + (zz === '+' ? 0.25 : -0.25)); return; }
-        const a = t.getAttribute && t.getAttribute('data-a');
-        if (a === 'cancel') fechar();
-        else if (a === 'reset') { z = 1; ox = 0; oy = 0; render(); }
-        else if (a === 'ok') {
-            try {
-                const out = document.createElement('canvas');
-                out.width = out.height = 256;
-                limitar();
-                desenhar(out.getContext('2d'), 256);
-                localStorage.setItem(FOTO_CHAVE, out.toDataURL('image/jpeg', 0.88));
-                if (fonte !== rawGet(FOTO_CHAVE)) localStorage.setItem(FOTO_ORIG, fonte);
-                localStorage.setItem(FOTO_AJUSTE, JSON.stringify({ z: z, x: ox / V, y: oy / V }));
-                fechar();
-                atualizarAvatar();
-                mostrarAviso('Foto de perfil guardada.');
-            } catch (er) {
-                appAlert('Não foi possível guardar a foto (armazenamento cheio?).', { icone: '⚠️' });
-            }
-        }
-    });
-    fundo.addEventListener('click', e => { if (e.target === fundo) fechar(); });
-    render();
-}
-
-// Reabre o editor com a foto atual (usa o original guardado, se existir)
-function ajustarFotoPerfil() {
-    const atual = rawGet(FOTO_CHAVE);
-    if (!atual) { escolherFotoPerfil(); return; }
-    const orig = rawGet(FOTO_ORIG);
-    let aj = null;
-    try { aj = JSON.parse(rawGet(FOTO_AJUSTE) || 'null'); } catch (e) { aj = null; }
-    abrirAjusteFoto(orig || atual, orig ? aj : null);
-}
-
-function escolherFotoPerfil() {
-    let inp = byId('foto-input');
-    if (!inp) {
-        inp = document.createElement('input');
-        inp.type = 'file';
-        inp.accept = 'image/*';
-        inp.id = 'foto-input';
-        inp.style.display = 'none';
-        inp.addEventListener('change', async () => {
-            const f = inp.files && inp.files[0];
-            inp.value = '';
-            if (!f) return;
-            try {
-                const dados = await processarFoto(f);
-                abrirAjusteFoto(dados, null);
-            } catch (e) {
-                appAlert('Não foi possível usar essa imagem. Escolha outra foto.', { icone: '⚠️' });
-            }
-        });
-        document.body.appendChild(inp);
-    }
-    inp.click();
-}
-
-async function removerFotoPerfil() {
-    if (!rawGet(FOTO_CHAVE)) return;
-    const ok = await appConfirm('Deseja remover a foto de perfil?', { icone: '🗑️', titulo: 'Remover foto', ok: 'Remover', perigo: true });
-    if (!ok) return;
-    try { localStorage.removeItem(FOTO_CHAVE); localStorage.removeItem(FOTO_ORIG); localStorage.removeItem(FOTO_AJUSTE); } catch (e) { /* ignora */ }
-    atualizarAvatar();
-    const d = byId('perfil-dialog'); if (d) { fecharPerfil(); }
-}
-
-function fecharPerfil() {
-    const d = byId('perfil-dialog');
-    if (d && d.parentNode) d.parentNode.removeChild(d);
-}
-
-// Toque na foto do cabeçalho
-function abrirPerfil() {
-    if (byId('perfil-dialog')) return;
-    const nome = lsGet(REL_NOME_CHAVE, '') || '';
-    const fundo = document.createElement('div');
-    fundo.className = 'app-dialog-fundo';
-    fundo.id = 'perfil-dialog';
-    const caixa = document.createElement('div');
-    caixa.className = 'app-dialog perfil-dialog';
-    caixa.innerHTML =
-        '<span id="perfil-dialog-avatar" class="avatar enorme"></span>' +
-        '<h4>' + esc(nome || 'O seu perfil') + '</h4>' +
-        '<p class="perfil-sub">' + (nome ? 'Publicador' : 'Indique o seu nome em Configuração') + '</p>' +
-        '<div class="perfil-botoes">' +
-        '<button type="button" class="app-dialog-ok" data-a="foto">📷 ' + (rawGet(FOTO_CHAVE) ? 'Alterar foto' : 'Escolher foto') + '</button>' +
-        (rawGet(FOTO_CHAVE) ? '<button type="button" class="app-dialog-cancelar" data-a="aj">🔍 Ajustar zoom</button>' : '') +
-        (rawGet(FOTO_CHAVE) ? '<button type="button" class="app-dialog-cancelar" data-a="rm">🗑️ Remover foto</button>' : '') +
-        '<button type="button" class="app-dialog-cancelar" data-a="cfg">⚙️ Configuração</button>' +
-        '<button type="button" class="perfil-fechar" data-a="x">Fechar</button>' +
-        '</div>';
-    fundo.appendChild(caixa);
-    document.body.appendChild(fundo);
-    pintarAvatar(byId('perfil-dialog-avatar'));
-    fundo.addEventListener('click', e => {
-        const a = e.target && e.target.getAttribute ? e.target.getAttribute('data-a') : null;
-        if (e.target === fundo || a === 'x') { fecharPerfil(); return; }
-        if (a === 'foto') { fecharPerfil(); escolherFotoPerfil(); }
-        else if (a === 'aj') { fecharPerfil(); ajustarFotoPerfil(); }
-        else if (a === 'rm') { removerFotoPerfil(); }
-        else if (a === 'cfg') { fecharPerfil(); openSection('configuracao'); }
-    });
-}
-
 // ================= CONFIGURAÇÃO =================
 function saveConfiguracao() {
     lsSet(REL_NOME_CHAVE, byId('cfg-nome').value.trim());
-    atualizarAvatar();
     alert('Nome guardado com sucesso!');
 }
 
@@ -2961,17 +2605,11 @@ function guardarConfig() {
 function cfgCarregarUI() {
     const ci = config.inicio;
     byId('cfg-nome').value = lsGet(REL_NOME_CHAVE, '') || '';
-    atualizarAvatar();
 
     const des = progDesignacao();
     byId('cfg-designacao').textContent = 'Designação: ' + (des ? REL_DESIG[des] : 'Publicador');
     byId('cfg-meta').textContent = 'Meta mensal: ' + (des ? METAS_HORAS[des] + ' horas' : 'sem meta de horas');
 
-    byId('cfg-i-reuniao').checked = ci.reuniao;
-    byId('cfg-i-visitasc').checked = ci.visitaSC;
-    byId('cfg-i-revisitas').checked = ci.revisitas;
-    byId('cfg-i-agenda').checked = ci.agenda;
-    byId('cfg-i-agendamax').value = String(ci.agendaMax);
     byId('cfg-i-aviso').checked = ci.avisoRelatorio;
     byId('cfg-i-copia').checked = ci.lembreteCopia;
     cfgAtualizarCopia();
@@ -2979,6 +2617,8 @@ function cfgCarregarUI() {
     byId('cfg-texto').value = config.aparencia.texto;
     byId('cfg-tema').value = config.aparencia.tema;
     byId('cfg-telacheia').checked = config.aparencia.telaCheia;
+    byId('cfg-fundofoto').checked = config.aparencia.fundoFoto;
+    fotoAtualizarBotoes();
     byId('cfg-versao').textContent = APP_VERSAO;
 }
 
@@ -2986,21 +2626,18 @@ function cfgCarregarUI() {
 function cfgMudou() {
     config = normalizeConfig({
         inicio: {
-            reuniao: byId('cfg-i-reuniao').checked,
-            visitaSC: byId('cfg-i-visitasc').checked,
-            revisitas: byId('cfg-i-revisitas').checked,
-            agenda: byId('cfg-i-agenda').checked,
-            agendaMax: Number(byId('cfg-i-agendamax').value),
             avisoRelatorio: byId('cfg-i-aviso').checked,
             lembreteCopia: byId('cfg-i-copia').checked
         },
         aparencia: {
             texto: byId('cfg-texto').value,
             tema: byId('cfg-tema').value,
-            telaCheia: byId('cfg-telacheia').checked
+            telaCheia: byId('cfg-telacheia').checked,
+            fundoFoto: byId('cfg-fundofoto').checked
         }
     });
     guardarConfig();
+    renderFotoSemana();
     aplicarAparencia();
     aplicarTelaCheia();
     loadDynamicAgenda();
@@ -3031,8 +2668,20 @@ function jaEmTelaCheia() {
     return false;
 }
 
+// Dentro do APK (Android) a tela cheia é feita pelo sistema: esconde barra de estado e de navegação
+function telaCheiaNativa() {
+    try {
+        if (window.JWNative && typeof window.JWNative.setFullscreen === 'function') {
+            window.JWNative.setFullscreen(!!config.aparencia.telaCheia);
+            return true;
+        }
+    } catch (e) { /* ignora */ }
+    return false;
+}
+
 function aplicarTelaCheia() {
     if (typeof document === 'undefined') return;
+    if (telaCheiaNativa()) return;
     try {
         const el = document.documentElement;
         if (config.aparencia.telaCheia) {
@@ -3049,6 +2698,10 @@ function aplicarTelaCheia() {
 // Ao abrir no navegador: tenta uma única vez, no primeiro toque
 function prepararTelaCheiaAoAbrir() {
     if (typeof document === 'undefined' || !document.addEventListener) return;
+    // APK: aplica já ao abrir (e outra vez pouco depois, caso a ponte nativa ainda não esteja pronta)
+    if (telaCheiaNativa()) return;
+    setTimeout(telaCheiaNativa, 1200);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') telaCheiaNativa(); });
     const tentar = () => {
         document.removeEventListener('click', tentar);
         document.removeEventListener('touchend', tentar);
@@ -3117,8 +2770,8 @@ const BACKUP_PADRAO = /^(jw_|m_|f_)/;
 function backupChaves() {
     const ks = [];
     try {
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
+        for (let i = 0; i < LS.length; i++) {
+            const k = LS.key(i);
             if (k && BACKUP_PADRAO.test(k)) ks.push(k);
         }
     } catch (e) { /* ignorar */ }
@@ -3137,8 +2790,8 @@ let copiaAnterior = '';
 // Se a cópia não chegou a ser feita (cancelou ou falhou), volta a data da cópia anterior
 function copiaDesfazerData() {
     try {
-        if (copiaAnterior) localStorage.setItem(COPIA_CHAVE, copiaAnterior);
-        else localStorage.removeItem(COPIA_CHAVE);
+        if (copiaAnterior) LS.setItem(COPIA_CHAVE, copiaAnterior);
+        else LS.removeItem(COPIA_CHAVE);
     } catch (e) { /* ignorar */ }
     cfgAtualizarCopia();
 }
@@ -3157,125 +2810,12 @@ function copiaTexto() {
 }
 
 function cfgAtualizarCopia() {
-    cfgAtualizarPublicacao();
     const el = byId('cfg-ultima-copia');
     if (!el) return;
     const d = new Date(rawGet(COPIA_CHAVE));
     el.textContent = isNaN(d.getTime())
         ? 'Última cópia: ainda não fez nenhuma'
         : 'Última cópia: ' + pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear();
-}
-
-// ================= PUBLICAR PARA A APP LITE =================
-// Ficheiro programa.json: programas das reuniões (todas as semanas) + agenda visível.
-// Só a app principal (administrador) gera este ficheiro; a Lite apenas o lê.
-const PUB_CHAVE = 'jw_ultima_publicacao';
-
-function programaPublicado() {
-    const semanas = {};
-    // imagens só das últimas 8 semanas (e futuras), para o ficheiro não crescer
-    const lim = new Date(Date.now() - 8 * 7 * 86400000);
-    const limiteFoto = lim.getFullYear() + '-' + pad2(lim.getMonth() + 1) + '-' + pad2(lim.getDate());
-    try {
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i) || '';
-            const m = /^(?:lite:)?jw_r_(\d{4}-\d{2}-\d{2})_((?:m|f)_.+|foto)$/.exec(k);
-            if (!m) continue;
-            const v = rawGet(k);
-            if (v === null || v === undefined || String(v).trim() === '') continue;
-            if (m[2] === 'foto' && (String(v).indexOf('data:image/') !== 0 || m[1] < limiteFoto)) continue;
-            if (!semanas[m[1]]) semanas[m[1]] = {};
-            semanas[m[1]][m[2]] = String(v);
-        }
-    } catch (e) { /* ignorar */ }
-    const agenda = lembretes.filter(l => l.mostrar && l.texto).map(l => String(l.texto));
-    return {
-        app: 'jw-programa-publicado',
-        versao: Date.now(),
-        publicadoEm: new Date().toISOString(),
-        semanas: semanas,
-        agenda: agenda
-    };
-}
-
-// Imagem de fundo da semana (publicada para a Lite): recorte central no formato do ecrã do telemóvel
-function pubFotoAtualizar() {
-    const w = reunSemanaSel();
-    const t = byId('cfg-pubfoto-semana');
-    if (t) t.innerHTML = '<strong>Semana selecionada:</strong> ' + esc(nomeSemana(w));
-    const f = rGet('foto', w);
-    const img = byId('cfg-pubfoto-prev');
-    if (img) { img.style.display = f ? '' : 'none'; if (f) img.src = f; }
-    const rm = byId('pubfoto-remover');
-    if (rm) rm.style.display = f ? '' : 'none';
-}
-
-function pubFotoEscolhida(inp) {
-    const file = inp.files && inp.files[0];
-    inp.value = '';
-    if (!file) return;
-    const w = reunSemanaSel();
-    const url = URL.createObjectURL(file);
-    const im = new Image();
-    im.onload = () => {
-        try {
-            const OW = 600, OH = Math.round(600 / 0.62);
-            const s = Math.max(OW / im.width, OH / im.height);
-            const dw = im.width * s, dh = im.height * s;
-            const c = document.createElement('canvas');
-            c.width = OW; c.height = OH;
-            c.getContext('2d').drawImage(im, (OW - dw) / 2, (OH - dh) / 2, dw, dh);
-            const data = c.toDataURL('image/jpeg', 0.72);
-            rSet('foto', data, w);
-            pubFotoAtualizar();
-            alert('Imagem guardada para ' + nomeSemana(w) + '. Gere o programa.json para a publicar.');
-        } catch (e) {
-            alert('Não foi possível usar esta imagem (pouco espaço ou formato inválido).');
-        }
-        URL.revokeObjectURL(url);
-    };
-    im.onerror = () => { URL.revokeObjectURL(url); alert('Não foi possível abrir esta imagem.'); };
-    im.src = url;
-}
-
-function pubFotoRemover() {
-    rSet('foto', '', reunSemanaSel());
-    pubFotoAtualizar();
-}
-
-function cfgAtualizarPublicacao() {
-    pubFotoAtualizar();
-    const el = byId('cfg-ultima-publicacao');
-    if (!el) return;
-    const d = new Date(rawGet(PUB_CHAVE));
-    el.textContent = isNaN(d.getTime())
-        ? 'Última publicação: ainda não gerou nenhuma'
-        : 'Última publicação: ' + pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-}
-
-function publicarParaLite() {
-    const obj = programaPublicado();
-    const nSem = Object.keys(obj.semanas).length;
-    if (nSem === 0 && obj.agenda.length === 0) {
-        alert('Ainda não há programas de reunião nem agenda para publicar.');
-        return;
-    }
-    try {
-        const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'programa.json';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-        rawSet(PUB_CHAVE, new Date().toISOString());
-        cfgAtualizarPublicacao();
-        alert('Ficheiro programa.json criado (' + nSem + ' semana(s), ' + obj.agenda.length + ' item(ns) de agenda).\n\nProcure-o nas Transferências e envie-o para a pasta principal do repositório da app Lite (substituindo o anterior).');
-    } catch (e) {
-        alert('Não foi possível criar o ficheiro neste navegador.');
-    }
 }
 
 // Guardar ficheiro .json nas Transferências
@@ -3367,7 +2907,7 @@ function backupValidar(obj) {
 }
 
 function restaurarDados(dados) {
-    backupChaves().forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignorar */ } });
+    backupChaves().forEach(k => { try { LS.removeItem(k); } catch (e) { /* ignorar */ } });
     Object.keys(dados).forEach(k => rawSet(k, dados[k]));
 }
 
@@ -3394,16 +2934,21 @@ function importarDados(input) {
 }
 
 async function apagarTudo() {
-    if (!await appConfirm('Apagar TODOS os dados da aplicação (programas, estudantes, relatórios, agenda…)?\nEsta ação não pode ser desfeita. Faça primeiro uma cópia de segurança.', { icone: '⚠️', titulo: 'Apagar tudo', ok: 'Continuar', perigo: true })) return;
+    if (!await appConfirm('Apagar TODOS os dados da aplicação (programas, atividades, relatórios…)?\nEsta ação não pode ser desfeita. Faça primeiro uma cópia de segurança.', { icone: '⚠️', titulo: 'Apagar tudo', ok: 'Continuar', perigo: true })) return;
     if (!await appConfirm('Tem a certeza? Tudo será apagado.', { icone: '⚠️', titulo: 'Apagar tudo', ok: 'Apagar tudo', perigo: true })) return;
-    backupChaves().forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignorar */ } });
+    backupChaves().forEach(k => { try { LS.removeItem(k); } catch (e) { /* ignorar */ } });
     await appAlert('Todos os dados foram apagados.', { icone: '✅' });
     location.reload();
 }
 
 // ---------- Atualizar app (não apaga dados) ----------
 async function atualizarApp() {
-    if (!await appConfirm('Atualizar a aplicação? Os seus dados não são apagados.', { icone: '🔄', titulo: 'Atualizar app', ok: 'Atualizar' })) return;
+    const btn = byId('atualizar-btn');
+    if (btn && btn.classList.contains('girando')) return;
+    if (btn) btn.classList.add('girando');
+    const inicio = Date.now();
+    let novidades = false;
+    if (navigator.onLine !== false) novidades = await pubAplicar();
     try {
         if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
             const regs = await navigator.serviceWorker.getRegistrations();
@@ -3414,62 +2959,21 @@ async function atualizarApp() {
             await Promise.all(ks.map(k => caches.delete(k)));
         }
     } catch (e) { /* ignorar */ }
+    // deixa o ícone girar pelo menos 1,2 s
+    const resto = 1200 - (Date.now() - inicio);
+    if (resto > 0) await new Promise(r => setTimeout(r, resto));
+    try { sessionStorage.setItem('jw_lite_atualizada', novidades ? 'pub' : '1'); } catch (e) { /* ignorar */ }
     location.reload();
 }
 
-// ================= LEMBRETES (AGENDA) =================
-// Cada item: { texto, mostrar } — "mostrar" decide se aparece no resumo do ecrã Início
-function normalizeLembrete(x) {
-    if (typeof x === 'string') return { texto: x.trim(), mostrar: true };
-    x = (x && typeof x === 'object') ? x : {};
-    return { texto: String(x.texto || '').trim(), mostrar: x.mostrar !== false };
-}
-
-function renderLembretes() {
-    const lista = byId('lista-lembretes');
-    if (!lista) return;
-
-    if (lembretes.length === 0) {
-        lista.innerHTML = '<li style="padding: 8px 0; color: #64748b; list-style: none;">Nada na agenda.</li>';
-        return;
+// Depois de recarregar: avisa que a página foi atualizada
+try {
+    const flagAt = sessionStorage.getItem('jw_lite_atualizada');
+    if (flagAt === '1' || flagAt === 'pub') {
+        sessionStorage.removeItem('jw_lite_atualizada');
+        setTimeout(() => mostrarAviso(flagAt === 'pub' ? 'Página atualizada · programa novo recebido' : 'Página atualizada'), 500);
     }
-
-    lista.innerHTML = lembretes.map((l, index) =>
-        '<li class="agenda-item">' +
-            '<div class="agenda-linha"><span>• ' + esc(l.texto) + '</span>' +
-            '<button type="button" class="btn-danger" style="width: auto; padding: 6px 10px; font-size: 0.8rem;" onclick="deleteLembrete(' + index + ')">Apagar</button></div>' +
-            '<label class="agenda-mostrar"><input type="checkbox" onchange="toggleLembreteMostrar(' + index + ', this.checked)"' +
-                (l.mostrar ? ' checked' : '') + '> Mostrar agenda</label>' +
-        '</li>'
-    ).join('');
-}
-
-function addLembrete() {
-    const input = byId('novo-lembrete');
-    if (!input) return;
-    const texto = input.value.trim();
-    if (texto === '') return;
-    const caixa = byId('novo-lembrete-mostrar');
-    lembretes.push({ texto: texto, mostrar: caixa ? !!caixa.checked : true });
-    lsSet('jw_lembretes', lembretes);
-    input.value = '';
-    renderLembretes();
-    loadDynamicAgenda();
-}
-
-function toggleLembreteMostrar(index, marcado) {
-    if (!lembretes[index]) return;
-    lembretes[index].mostrar = !!marcado;
-    lsSet('jw_lembretes', lembretes);
-    loadDynamicAgenda();
-}
-
-function deleteLembrete(index) {
-    lembretes.splice(index, 1);
-    lsSet('jw_lembretes', lembretes);
-    renderLembretes();
-    loadDynamicAgenda();
-}
+} catch (e) { /* ignorar */ }
 
 // ================= CALENDÁRIO =================
 function initCalendar() {
@@ -3487,9 +2991,15 @@ aplicarAparencia();
 prepararTelaCheiaAoAbrir();
 migrarReunioesAntigas();
 reunIniciarGestos();
+iniArrancarRelogio();
+fotoLimparAntigas();
+(function () {
+    const inp = byId('foto-semana-input');
+    if (inp) inp.addEventListener('change', () => fotoSemanaEscolhida(inp.files && inp.files[0]));
+    // Ao voltar à app (ex.: nova semana), atualiza a foto e o resumo
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadDynamicAgenda(); });
+})();
 estadoProtecao(true);
-atualizarAvatar();
-lembretes = (Array.isArray(lembretes) ? lembretes : []).map(normalizeLembrete).filter(l => l.texto);
 relatorios = (Array.isArray(relatorios) ? relatorios : []).map(normalizeRelatorio);
 {
     const guardadas = lsGet(ATIV_CHAVE, []);
@@ -3497,23 +3007,8 @@ relatorios = (Array.isArray(relatorios) ? relatorios : []).map(normalizeRelatori
 }
 if (typeof setInterval === 'function') setInterval(renderCron, 1000);
 
-const addLembreteBtn = byId('add-lembrete');
-if (addLembreteBtn) addLembreteBtn.addEventListener('click', addLembrete);
-
-const novoLembreteInput = byId('novo-lembrete');
-if (novoLembreteInput) {
-    novoLembreteInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            addLembrete();
-        }
-    });
-}
-
 initCalendar();
 loadMeetingPreviews();
-renderRevisitas();
-renderLembretes();
 renderRelatorios();
 loadDynamicAgenda();
 loadPregacaoData();
