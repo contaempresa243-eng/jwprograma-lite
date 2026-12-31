@@ -2665,8 +2665,20 @@ function jaEmTelaCheia() {
     return false;
 }
 
+// Dentro do APK (Android) a tela cheia é feita pelo sistema: esconde barra de estado e de navegação
+function telaCheiaNativa() {
+    try {
+        if (window.JWNative && typeof window.JWNative.setFullscreen === 'function') {
+            window.JWNative.setFullscreen(!!config.aparencia.telaCheia);
+            return true;
+        }
+    } catch (e) { /* ignora */ }
+    return false;
+}
+
 function aplicarTelaCheia() {
     if (typeof document === 'undefined') return;
+    if (telaCheiaNativa()) return;
     try {
         const el = document.documentElement;
         if (config.aparencia.telaCheia) {
@@ -2683,6 +2695,10 @@ function aplicarTelaCheia() {
 // Ao abrir no navegador: tenta uma única vez, no primeiro toque
 function prepararTelaCheiaAoAbrir() {
     if (typeof document === 'undefined' || !document.addEventListener) return;
+    // APK: aplica já ao abrir (e outra vez pouco depois, caso a ponte nativa ainda não esteja pronta)
+    if (telaCheiaNativa()) return;
+    setTimeout(telaCheiaNativa, 1200);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') telaCheiaNativa(); });
     const tentar = () => {
         document.removeEventListener('click', tentar);
         document.removeEventListener('touchend', tentar);
