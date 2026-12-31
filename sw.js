@@ -1,5 +1,5 @@
-const CACHE_NAME = 'jw-lite-v43';
-const PREFIXO = 'jw-lite-'; // no GitHub Pages vários apps partilham a origem: só mexer nas caches deste
+const CACHE_NAME = 'jw-programa-v7';
+const PREFIXO = 'jw-programa-'; // no GitHub Pages vários apps partilham a origem: só mexer nas caches deste
 const assets = [
   './',
   './index.html',
