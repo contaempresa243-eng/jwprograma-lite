@@ -819,11 +819,7 @@ function renderMeuPrograma() {
 
     const p = progSalvo;
     if (programaVazio(p)) {
-        box.innerHTML =
-            '<div class="card">' +
-                '<p>Ainda não criou o seu programa de pregação.</p>' +
-                '<p class="cal-hint">Toque em + para criar.</p>' +
-            '</div>';
+        box.innerHTML = '';
         return;
     }
 
